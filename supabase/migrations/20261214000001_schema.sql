@@ -153,6 +153,12 @@ alter table public.shows enable row level security;
 alter table public.tasks enable row level security;
 alter table public.checklist_items enable row level security;
 
+-- Explicit table privileges (don't rely on the project's default grants).
+grant usage on schema public to authenticated, service_role;
+grant select on public.profiles, public.shows, public.tasks, public.checklist_items to authenticated;
+grant delete on public.shows, public.tasks, public.checklist_items to authenticated;
+grant all on public.profiles, public.shows, public.tasks, public.checklist_items to service_role;
+
 -- Nobody who is logged out can see anything.
 revoke all on public.profiles, public.shows, public.tasks, public.checklist_items from anon;
 
