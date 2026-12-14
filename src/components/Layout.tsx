@@ -90,8 +90,8 @@ export default function Layout({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-30 border-b border-gray-200 bg-white/85 backdrop-blur dark:border-gray-800 dark:bg-gray-950/85 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:px-5">
-          <div className="flex items-center gap-2 me-2">
-            <img src="/favicon.svg" alt="" className="h-7 w-7 rounded-md dark:ring-1 dark:ring-white/25" />
+          <div className="flex shrink-0 items-center gap-2 me-1 sm:me-2">
+            <img src="/favicon.svg" alt="" className="h-7 w-7 shrink-0 rounded-md dark:ring-1 dark:ring-white/25" />
             <span className="hidden font-semibold sm:inline">{t("appName")}</span>
           </div>
           <nav className="flex items-center gap-1">
@@ -101,7 +101,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 to={l.to}
                 end={l.end}
                 className={({ isActive }) =>
-                  `rounded-lg px-2.5 py-1.5 text-sm font-medium ${isActive ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"}`
+                  `rounded-lg px-2 py-1.5 text-sm font-medium sm:px-2.5 ${isActive ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"}`
                 }
               >
                 {l.label}
