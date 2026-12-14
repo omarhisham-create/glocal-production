@@ -5,7 +5,18 @@
 // The caller's role is checked against the database on every request.
 // No external imports: talks to Supabase's Auth and database APIs directly.
 const URL_ = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_KEY = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY"))!;
+// Prefer the new secret key (SUPABASE_SECRET_KEYS, a JSON dictionary); fall back to the legacy service_role key.
+function secretKey(): string {
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    const k = keys.default ?? Object.values(keys)[0];
+    if (typeof k === "string" && k) return k;
+  } catch {
+    /* fall through */
+  }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+}
+const SERVICE_KEY = secretKey();
 
 function serviceHeaders(extra: Record<string, string> = {}) {
   const h: Record<string, string> = { apikey: SERVICE_KEY, "Content-Type": "application/json", ...extra };
