@@ -1,6 +1,7 @@
 // Admin-only actions that need the server's secret key:
 //   invite  - email an invite link (needs custom SMTP in production)
-//   create  - create an account with a temporary password (no email needed)
+//   create  - create an account with a temporary password (no email needed);
+//             the person is asked to choose their own password at first sign-in
 //   remove  - delete a user
 // The caller's role is checked against the database on every request.
 // No external imports: talks to Supabase's Auth and database APIs directly.
@@ -114,7 +115,7 @@ Deno.serve(async (req) => {
         if (password.length < 8) return json({ error: "Password must be at least 8 characters" }, 400);
         const u = await api(`/auth/v1/admin/users`, {
           method: "POST",
-          body: JSON.stringify({ email, password, email_confirm: true, app_metadata: { role }, user_metadata: { full_name: fullName } }),
+          body: JSON.stringify({ email, password, email_confirm: true, app_metadata: { role }, user_metadata: { full_name: fullName, must_set_password: true } }),
         });
         userId = u.id;
       }

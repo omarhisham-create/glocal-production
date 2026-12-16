@@ -21,6 +21,9 @@ async function callAdmin(body: Record<string, unknown>) {
   return data;
 }
 
+// Catch common typos like name@company.con before creating an account nobody can use.
+const TYPO = /\.(con|cmo|ocm|comm|nte|ogr|rog)$|@(gmial|gmai|gamil|gnail|hotmial|yaho|outlok)\./i;
+
 export default function Team() {
   const { t } = useI18n();
   const { profile } = useAuth();
@@ -33,6 +36,8 @@ export default function Team() {
   const [method, setMethod] = useState<"invite" | "create">("create");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [share, setShare] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from("profiles").select("*").order("created_at");
@@ -52,6 +57,13 @@ export default function Team() {
     setBusy(true);
     setError(null);
     setNotice(null);
+    setShare(null);
+    setCopied(false);
+    if (TYPO.test(email.trim())) {
+      setError(`${t("emailTypo")}: ${email.trim()}`);
+      setBusy(false);
+      return;
+    }
     try {
       await callAdmin({
         action: method,
@@ -62,6 +74,13 @@ export default function Team() {
         redirect_to: window.location.origin,
       });
       setNotice(method === "invite" ? t("inviteSent") : t("userCreated"));
+      if (method === "create")
+        setShare(
+          t("shareText")
+            .replace("{url}", window.location.origin)
+            .replace("{email}", email.trim().toLowerCase())
+            .replace("{password}", password),
+        );
       setEmail("");
       setName("");
       setPassword("");
@@ -97,6 +116,22 @@ export default function Team() {
       <h1 className="text-xl font-semibold">{t("team")}</h1>
       {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300" data-testid="team-error">{error}</div>}
       {notice && <div className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" data-testid="team-notice">{notice}</div>}
+      {share && (
+        <div className="card space-y-2 p-4" data-testid="team-share">
+          <div className="text-sm font-medium">{t("shareTitle")}</div>
+          <pre className="bidi whitespace-pre-wrap rounded-lg bg-white/60 p-3 font-sans text-sm dark:bg-white/5" dir="auto">{share}</pre>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={async () => {
+              await navigator.clipboard.writeText(share);
+              setCopied(true);
+            }}
+          >
+            {copied ? t("copied") : t("copy")}
+          </button>
+        </div>
+      )}
 
       <ul className="card divide-y divide-gray-100 dark:divide-gray-800">
         {people.map((p) => (
@@ -164,6 +199,7 @@ export default function Team() {
             <input type="radio" name="method" checked={method === "invite"} onChange={() => setMethod("invite")} data-testid="method-invite" />
             {t("sendInvite")}
           </label>
+          {method === "invite" && <p className="ms-6 text-xs text-amber-700 dark:text-amber-300">{t("inviteNeedsEmail")}</p>}
         </fieldset>
         <div className="flex justify-end">
           <button className="btn-primary" disabled={busy} data-testid="invite-submit">{t("add")}</button>

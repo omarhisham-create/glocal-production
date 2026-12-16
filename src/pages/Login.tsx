@@ -10,7 +10,10 @@ export default function Login() {
   const [mode, setMode] = useState<Mode>("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  // An expired or already-used email link comes back as #error_code=otp_expired.
+  const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(() =>
+    /(?:^#|&)error_code=/.test(window.location.hash) ? { kind: "err", text: t("linkExpired") } : null,
+  );
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {

@@ -72,7 +72,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         profile,
         loading,
-        needsPassword,
+        // Also true for accounts made with a temporary password, until they choose their own.
+        needsPassword: needsPassword || session?.user.user_metadata?.must_set_password === true,
         clearNeedsPassword: () => {
           window.__authLinkType = null;
           setNeedsPassword(false);

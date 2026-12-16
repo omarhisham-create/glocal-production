@@ -80,7 +80,7 @@ Without this step, everything works except emails: you add people with a tempora
 Open the app → **Team** (only Admins see it).
 
 - **Add a team member**: enter their email, pick a role, then choose how they get in:
-  - **Set a temporary password**: works without any email setup. Send them the web address, their email and the password yourself (e.g. on WhatsApp). They can change it later with "Forgot password?" once email is set up.
+  - **Set a temporary password** (recommended): works without any email setup. After you press **Add**, the app shows a ready-made message with the web address, their email and the password. Press **Copy** and send it to them (e.g. on WhatsApp). The first time they sign in, the app asks them to choose their own password.
   - **Email them an invite link**: needs step 4 (Brevo). They click the link, choose a password, and they're in.
 - **Change a role**: use the dropdown next to their name. It takes effect immediately.
 - **Remove**: click **Remove**. They lose access immediately.
@@ -120,6 +120,7 @@ With local Supabase and `npm run dev` running, and three users created (`omar@te
 ```bash
 export SUPABASE_ANON_KEY=<local anon key>
 node tests/permissions.test.mjs     # database permissions per role (35 checks)
+node tests/team-flow.mjs            # add member with temp password: typo check, copy box, first-sign-in password change
 node tests/e2e.mjs                  # real browser: laptop + phone, drag, checklist, Arabic/RTL, dark mode, viewer read-only
 node tests/auth-flows.local.mjs     # invite email, set password, magic link, remove member (uses local Mailpit)
 ```
