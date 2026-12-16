@@ -88,10 +88,10 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 border-b border-gray-200 bg-white/85 backdrop-blur dark:border-gray-800 dark:bg-gray-950/85 pt-[env(safe-area-inset-top)]">
+      <header className="sticky top-0 z-30 border-b border-white/60 bg-white/50 backdrop-blur-xl backdrop-saturate-150 dark:border-white/10 dark:bg-[#12052b]/55 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:px-5">
           <div className="flex shrink-0 items-center gap-2 me-1 sm:me-2">
-            <img src="/favicon.svg" alt="" className="h-7 w-7 shrink-0 rounded-md dark:ring-1 dark:ring-white/25" />
+            <img src="/logo-mark.png" alt="The Glocal" className="h-8 w-auto shrink-0 drop-shadow-[0_2px_6px_rgb(115_201_221/0.45)]" />
             <span className="hidden font-semibold sm:inline">{t("appName")}</span>
           </div>
           <nav className="flex items-center gap-1">
@@ -101,7 +101,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 to={l.to}
                 end={l.end}
                 className={({ isActive }) =>
-                  `rounded-lg px-2 py-1.5 text-sm font-medium sm:px-2.5 ${isActive ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"}`
+                  `rounded-lg px-2 py-1.5 text-sm font-medium sm:px-2.5 ${isActive ? "bg-glocal text-white shadow-[0_4px_14px_-4px_rgb(78_31_80/0.6)] dark:bg-white/15 dark:ring-1 dark:ring-white/20" : "text-gray-600 hover:bg-white/60 dark:text-gray-300 dark:hover:bg-white/10"}`
                 }
               >
                 {l.label}
@@ -110,7 +110,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           </nav>
           <div className="ms-auto flex items-center gap-1">
             {profile?.role === "viewer" && (
-              <span className="hidden rounded-md bg-gray-100 px-2 py-1 text-xs text-gray-600 sm:inline dark:bg-gray-800 dark:text-gray-300">
+              <span className="hidden rounded-md bg-white/60 px-2 py-1 text-xs text-gray-600 sm:inline dark:bg-white/10 dark:text-gray-300">
                 {t("readOnly")}
               </span>
             )}

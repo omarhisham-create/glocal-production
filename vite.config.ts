@@ -9,13 +9,13 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.svg", "apple-touch-icon.png"],
+      includeAssets: ["favicon.png", "logo-mark.png", "logo-wordmark-dark.png", "logo-wordmark-light.png", "apple-touch-icon.png"],
       manifest: {
         name: "Glocal Production",
         short_name: "Glocal",
         description: "Production planner for The Glocal team",
-        theme_color: "#111827",
-        background_color: "#ffffff",
+        theme_color: "#4e1f50",
+        background_color: "#0e0326",
         display: "standalone",
         start_url: "/",
         icons: [

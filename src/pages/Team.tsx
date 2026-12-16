@@ -141,7 +141,7 @@ export default function Team() {
           <legend className="label">{t("role")}</legend>
           <div className="grid gap-2 sm:grid-cols-3">
             {ROLES.map((r) => (
-              <label key={r} className={`card flex cursor-pointer gap-2 p-3 text-sm ${role === r ? "border-gray-900 ring-1 ring-gray-900 dark:border-white dark:ring-white" : ""}`}>
+              <label key={r} className={`card flex cursor-pointer gap-2 p-3 text-sm ${role === r ? "border-glocal ring-1 ring-glocal dark:border-glocal-cyan dark:ring-glocal-cyan" : ""}`}>
                 <input type="radio" name="role" value={r} checked={role === r} onChange={() => setRole(r)} className="mt-0.5" data-testid={`invite-role-${r}`} />
                 <span>
                   <span className="block font-medium">{t(`role_${r}`)}</span>

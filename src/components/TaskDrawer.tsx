@@ -26,8 +26,8 @@ export function Modal({ onClose, children, label }: { onClose: () => void; child
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-stretch" role="dialog" aria-modal="true" aria-label={label}>
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:ms-auto sm:max-h-none sm:max-w-md sm:rounded-none dark:bg-gray-900 pb-[env(safe-area-inset-bottom)]">
+      <div className="absolute inset-0 bg-[#12052b]/40 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-white/70 bg-white/85 shadow-2xl backdrop-blur-2xl backdrop-saturate-150 sm:ms-auto sm:max-h-none sm:max-w-md sm:rounded-none sm:border-y-0 sm:border-e-0 dark:border-white/10 dark:bg-[#170833]/85 pb-[env(safe-area-inset-bottom)]">
         {children}
       </div>
     </div>
@@ -283,10 +283,10 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
             <div className="label">{t("checklist")}</div>
             <ul className="space-y-1" data-testid="checklist">
               {items.map((item, i) => (
-                <li key={item.id} className="group flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                <li key={item.id} className="group flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-white/60 dark:hover:bg-white/5">
                   <input
                     type="checkbox"
-                    className="h-5 w-5 shrink-0 accent-gray-900 dark:accent-white"
+                    className="h-5 w-5 shrink-0 accent-glocal dark:accent-glocal-cyan"
                     checked={item.done}
                     disabled={ro}
                     onChange={() => toggle(item)}
@@ -296,7 +296,7 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
                   <input
                     key={item.text}
                     dir="auto"
-                    className={`bidi min-w-0 flex-1 rounded bg-transparent px-1 py-0.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-gray-300 disabled:cursor-default dark:focus:bg-gray-900 ${item.done ? "text-gray-400 line-through" : ""}`}
+                    className={`bidi min-w-0 flex-1 rounded bg-transparent px-1 py-0.5 text-sm outline-none focus:bg-white/80 focus:ring-1 focus:ring-glocal-cyan/50 disabled:cursor-default dark:focus:bg-white/10 ${item.done ? "text-gray-400 line-through" : ""}`}
                     defaultValue={item.text}
                     disabled={ro}
                     onBlur={(e) => renameItem(item, e.target.value)}

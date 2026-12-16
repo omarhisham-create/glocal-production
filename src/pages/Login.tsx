@@ -46,12 +46,13 @@ export default function Login() {
       <div className="flex flex-1 items-center justify-center px-4 pb-16">
         <div className="w-full max-w-sm">
           <div className="mb-6 flex flex-col items-center gap-3">
-            <img src="/favicon.svg" alt="" className="h-12 w-12" />
+            <img src="/logo-wordmark-dark.png" alt="The Glocal" className="h-20 w-auto dark:hidden" />
+            <img src="/logo-wordmark-light.png" alt="The Glocal" className="hidden h-20 w-auto drop-shadow-[0_0_18px_rgb(140_58_200/0.6)] dark:block" />
             <h1 className="text-xl font-semibold">{t("appName")}</h1>
           </div>
           <form onSubmit={submit} className="card space-y-4 p-5">
             {mode !== "forgot" && (
-              <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1 text-sm dark:bg-gray-800">
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-white/50 p-1 text-sm dark:bg-white/5">
                 {(["password", "link"] as const).map((m) => (
                   <button
                     key={m}
@@ -60,7 +61,7 @@ export default function Login() {
                       setMode(m);
                       setMsg(null);
                     }}
-                    className={`rounded-md py-1.5 font-medium ${mode === m ? "bg-white shadow-sm dark:bg-gray-950" : "text-gray-500"}`}
+                    className={`rounded-md py-1.5 font-medium ${mode === m ? "bg-glocal text-white shadow-sm dark:bg-white/15" : "text-gray-500"}`}
                     data-testid={`mode-${m}`}
                   >
                     {m === "password" ? t("withPassword") : t("withLink")}

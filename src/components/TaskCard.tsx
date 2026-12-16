@@ -36,14 +36,14 @@ export function TaskCardBody({ task, show, canEdit, showStatusMenu, onStatus }: 
       </div>
       {showStatusMenu && canEdit && (
         <label
-          className="mt-2.5 flex items-center gap-2 border-t border-gray-100 pt-2 text-xs text-gray-500 dark:border-gray-800"
+          className="mt-2.5 flex items-center gap-2 border-t border-gray-900/5 pt-2 text-xs text-gray-500 dark:border-white/10"
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
         >
           <span className={`h-2 w-2 rounded-full ${statusDot[task.status]}`} />
           <span>{t("moveTo")}</span>
           <select
-            className="ms-auto rounded-md border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+            className="ms-auto rounded-md border border-white/80 bg-white/70 px-2 py-1 text-xs font-medium text-gray-800 dark:border-white/10 dark:bg-white/10 dark:text-gray-100"
             value={task.status}
             onChange={(e) => onStatus(e.target.value as TaskStatus)}
             aria-label={t("status")}
@@ -81,7 +81,7 @@ export default function TaskCard(props: Props) {
       }}
       data-testid="task-card"
       data-task-title={task.title}
-      className={`card cursor-pointer p-3 text-start shadow-sm transition hover:border-gray-300 hover:shadow dark:hover:border-gray-700 ${isDragging ? "opacity-40" : ""} ${draggable && canEdit ? "touch-manipulation" : ""}`}
+      className={`card backdrop-filter-none cursor-pointer p-3 text-start bg-white/75 transition hover:-translate-y-px hover:border-glocal-cyan/60 hover:shadow-[0_10px_30px_-12px_rgb(78_31_80/0.35)] dark:bg-white/[0.08] dark:hover:border-glocal-cyan/40 ${isDragging ? "opacity-40" : ""} ${draggable && canEdit ? "touch-manipulation" : ""}`}
     >
       <TaskCardBody {...props} />
     </div>

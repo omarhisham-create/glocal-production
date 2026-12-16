@@ -78,10 +78,10 @@ export default function ShowDetail() {
       {showTasks.length === 0 ? (
         <div className="card border-dashed p-4 text-sm text-gray-400">{t("noTasks")}</div>
       ) : (
-        <ul className="card divide-y divide-gray-100 dark:divide-gray-800">
+        <ul className="card divide-y divide-gray-900/5 dark:divide-white/10">
           {showTasks.map((task) => (
             <li key={task.id}>
-              <button className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-gray-50 dark:hover:bg-gray-800/50" onClick={() => setOpenId(task.id)} data-testid="show-task">
+              <button className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-white/50 dark:hover:bg-white/5" onClick={() => setOpenId(task.id)} data-testid="show-task">
                 <span className={`h-2 w-2 shrink-0 rounded-full ${statusDot[task.status]}`} />
                 <span className="bidi min-w-0 flex-1 truncate" dir="auto">{task.title}</span>
                 <span className="shrink-0 text-xs text-gray-500">{t(`status_${task.status}`)}</span>

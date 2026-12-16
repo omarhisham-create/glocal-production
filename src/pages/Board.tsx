@@ -29,7 +29,7 @@ function Column({ status, count, children }: { status: TaskStatus; count: number
     <section
       ref={setNodeRef}
       data-testid={`column-${status}`}
-      className={`flex min-h-40 flex-col rounded-2xl p-2 transition ${isOver ? "bg-gray-200/80 dark:bg-gray-800" : "bg-gray-100/70 dark:bg-gray-900/50"}`}
+      className={`flex min-h-40 flex-col rounded-2xl p-2 transition border backdrop-blur-md ${isOver ? "border-glocal-cyan/70 bg-glocal-cyan/15 dark:bg-glocal-cyan/10" : "border-white/50 bg-white/30 dark:border-white/[0.06] dark:bg-white/[0.03]"}`}
     >
       <h2 className="flex items-center gap-2 px-2 pb-2 pt-1 text-sm font-semibold">
         <span className={`h-2 w-2 rounded-full ${statusDot[status]}`} />
@@ -223,7 +223,7 @@ export default function Board() {
         </DndContext>
       ) : (
         <div>
-          <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-gray-900" role="tablist">
+          <div className="mb-3 grid grid-cols-3 gap-1 glass rounded-xl p-1" role="tablist">
             {TASK_STATUSES.map((s) => (
               <button
                 key={s}
@@ -231,7 +231,7 @@ export default function Board() {
                 aria-selected={mobileCol === s}
                 onClick={() => setMobileCol(s)}
                 data-testid={`tab-${s}`}
-                className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-sm font-medium ${mobileCol === s ? "bg-white shadow-sm dark:bg-gray-800" : "text-gray-500"}`}
+                className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-sm font-medium ${mobileCol === s ? "bg-glocal text-white shadow-sm dark:bg-white/15" : "text-gray-500"}`}
               >
                 {t(`status_${s}`)}
                 <span className="text-xs text-gray-400 tabular-nums">{byStatus[s].length}</span>
