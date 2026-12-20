@@ -113,3 +113,21 @@ export function initials(name: string): string {
   const parts = name.trim().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   return ((parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "")).toUpperCase();
 }
+
+/**
+ * Steps drive the stage. After a step is ticked or unticked, returns the stage the task
+ * should move to, or null to stay. Finishing every step of the current stage moves the
+ * task on (Post-production stops there: publishing stays a deliberate click). Unticking
+ * a step of an earlier stage brings the task back to that stage.
+ */
+export function stageAfterStep(t: Task, item: ChecklistItem, done: boolean): Stage | null {
+  if (t.kind !== "production") return null;
+  const s = item.stage ?? "pre";
+  const cur = STAGES.indexOf(t.stage);
+  const at = STAGES.indexOf(s);
+  if (!done) return at < cur ? s : null;
+  if (s !== t.stage || t.stage === "post" || t.stage === "published") return null;
+  const list = t.checklist_items.filter((i) => (i.stage ?? "pre") === s);
+  const allDone = list.length > 0 && list.every((i) => (i.id === item.id ? done : i.done));
+  return allDone ? nextStage(s) : null;
+}

@@ -16,7 +16,7 @@ import {
 } from "../lib/types";
 import * as act from "../lib/actions";
 import { BrandTag } from "../lib/ui";
-import { addDays, endOfWeek, linkKind, linkLabel, todayISO } from "../lib/planner";
+import { addDays, endOfWeek, linkKind, linkLabel, stageAfterStep, todayISO } from "../lib/planner";
 import { Avatar, STAGE_COLOR, fill, stepPerson, taskPeople, useDateLabel, useDueText } from "./planner";
 
 interface Props {
@@ -60,11 +60,11 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
   const [brand, setBrand] = useState<Brand>(task?.brand ?? defaults?.brand ?? "general");
   const [showId, setShowId] = useState<string | null>(task?.show_id ?? defaults?.show_id ?? null);
   const [kind, setKind] = useState<TaskKind>(task?.kind ?? defaults?.kind ?? "production");
-  const [tab, setTab] = useState<Stage>(task && task.stage !== "published" ? task.stage : "pre");
   const [notes, setNotes] = useState(task?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [newItem, setNewItem] = useState("");
+  // New-step text per stage ("all" for simple tasks).
+  const [newItems, setNewItems] = useState<Record<string, string>>({});
   const [newLink, setNewLink] = useState("");
   const [newPerson, setNewPerson] = useState("");
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -86,7 +86,7 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
 
   const brandShows = useMemo(() => shows.filter((s) => s.brand === brand), [shows, brand]);
   const allItems = task?.checklist_items ?? [];
-  const items = kind === "simple" ? allItems : allItems.filter((i) => (i.stage ?? "pre") === tab);
+  const stepsOf = (s: Stage | null) => (s === null ? allItems : allItems.filter((i) => (i.stage ?? "pre") === s));
   const ro = !canEdit;
 
   async function run(fn: () => Promise<unknown>) {
@@ -125,8 +125,15 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
   }
 
   async function toggle(item: ChecklistItem) {
-    setItems((list) => list.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)));
-    await run(() => act.updateChecklistItem(item.id, { done: !item.done }));
+    if (!task) return;
+    const done = !item.done;
+    // Steps drive the stage: finishing a stage moves the task on, unticking an earlier step brings it back.
+    const to = stageAfterStep(task, item, done);
+    patchTask(task.id, (x) => ({ ...x, ...(to ? { stage: to } : {}), checklist_items: x.checklist_items.map((i) => (i.id === item.id ? { ...i, done } : i)) }));
+    await run(async () => {
+      await act.updateChecklistItem(item.id, { done });
+      if (to) await act.updateTask(task.id, { stage: to });
+    });
   }
 
   async function assignStep(item: ChecklistItem, personId: string) {
@@ -139,18 +146,23 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
     if (p && !isOn(p)) await togglePerson(p);
   }
 
-  async function addItem() {
-    const text = newItem.trim();
+  async function addItem(stage: Stage | null) {
+    const k = stage ?? "all";
+    const text = (newItems[k] ?? "").trim();
     if (!text || !task) return;
-    setNewItem("");
+    setNewItems((m) => ({ ...m, [k]: "" }));
     const position = allItems.length ? Math.max(...allItems.map((i) => i.position)) + 1 : 0;
     await run(async () => {
-      await act.addChecklistItem(task.id, text, position, kind === "simple" ? null : tab);
+      await act.addChecklistItem(task.id, text, position, stage);
+      // A new open step in an earlier stage means that stage isn't finished after all.
+      if (stage && task.kind === "production" && STAGES.indexOf(stage) < STAGES.indexOf(task.stage)) {
+        await act.updateTask(task.id, { stage });
+      }
       await reload();
     });
   }
 
-  async function move(index: number, dir: -1 | 1) {
+  async function move(items: ChecklistItem[], index: number, dir: -1 | 1) {
     const j = index + dir;
     if (j < 0 || j >= items.length) return;
     const a = items[index];
@@ -258,6 +270,66 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
   const fmt = (d: string) =>
     new Date(d).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
   const today = todayISO();
+  function renderSteps(items: ChecklistItem[], stage: Stage | null) {
+    const k = stage ?? "all";
+    return (
+      <>
+        <ul className="space-y-0.5" data-testid="checklist">
+          {items.length === 0 && ro && <li className="px-2 py-1 text-sm text-gray-400">{t("noStepsYet")}</li>}
+          {items.map((item, i) => (
+            <li key={item.id} className="group flex items-center gap-2 rounded-xl px-1.5 py-1 hover:bg-white/60 dark:hover:bg-white/5">
+              <input
+                type="checkbox"
+                className="h-5 w-5 shrink-0 accent-glocal dark:accent-glocal-cyan"
+                checked={item.done}
+                disabled={ro}
+                onChange={() => toggle(item)}
+                aria-label={item.text}
+                data-testid="checklist-checkbox"
+              />
+              <input
+                key={item.text}
+                dir="auto"
+                className={`bidi min-w-0 flex-1 rounded bg-transparent px-1 py-1 text-[15px] outline-none focus:bg-white/80 focus:ring-1 focus:ring-glocal-cyan/50 disabled:cursor-default dark:focus:bg-white/10 ${item.done ? "text-gray-400 line-through" : ""}`}
+                defaultValue={item.text}
+                disabled={ro}
+                onBlur={(e) => renameItem(item, e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                data-testid="checklist-text"
+              />
+              <StepPerson item={item} ro={ro} onPick={(id) => assignStep(item, id)} />
+              {!ro && (
+                <div className="flex shrink-0 items-center">
+                  <button className="btn-ghost p-1" onClick={() => move(items, i, -1)} disabled={i === 0} aria-label={t("moveUp")} title={t("moveUp")}>
+                    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 15l6-6 6 6" /></svg>
+                  </button>
+                  <button className="btn-ghost p-1" onClick={() => move(items, i, 1)} disabled={i === items.length - 1} aria-label={t("moveDown")} title={t("moveDown")}>
+                    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" /></svg>
+                  </button>
+                  <button className="btn-ghost p-1 text-gray-400 hover:text-red-600" onClick={() => removeItem(item)} aria-label={t("delete")} title={t("delete")} data-testid="checklist-delete">
+                    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        {!ro && (
+          <form
+            className="mt-1 flex gap-2 p-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              addItem(stage);
+            }}
+          >
+            <input dir="auto" className="input bidi py-1.5" placeholder={t("addStep")} value={newItems[k] ?? ""} onChange={(e) => setNewItems((m) => ({ ...m, [k]: e.target.value }))} data-testid="checklist-new" />
+            <button className="btn-primary shrink-0 py-1.5" type="submit" disabled={!(newItems[k] ?? "").trim()} data-testid="checklist-add">{t("addItem")}</button>
+          </form>
+        )}
+      </>
+    );
+  }
+
   const stageDueKey = (s: Stage) => (s === "pre" ? "pre_due" : s === "production" ? "production_due" : "post_due") as "pre_due" | "production_due" | "post_due";
   const pill = (on: boolean, tone: "orange" | "purple" | "neutral" = "purple") =>
     `rounded-full border px-3 py-1.5 text-sm font-medium transition disabled:cursor-default ${
@@ -484,132 +556,76 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
               </div>
 
               {kind === "production" ? (
-                <div>
-                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="label mb-0">{t("stage")}</span>
                     <select
                       className="input w-auto py-1.5"
                       value={task.stage}
                       disabled={ro}
-                      onChange={(e) => {
-                        const s = e.target.value as Stage;
-                        save({ stage: s });
-                        if (s !== "published") setTab(s);
-                      }}
+                      onChange={(e) => save({ stage: e.target.value as Stage })}
                       data-testid="drawer-stage"
                     >
                       {STAGES.map((s) => <option key={s} value={s}>{t(`stage_${s}` as Key)}</option>)}
                     </select>
+                    <span className="text-xs text-gray-500 dark:text-gray-400">{t("stageAutoHint")}</span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2" role="tablist">
-                    {WORK_STAGES.map((s) => {
-                      const list = allItems.filter((i) => (i.stage ?? "pre") === s);
-                      const done = list.filter((i) => i.done).length;
-                      const on = tab === s;
-                      const d = task[stageDueKey(s)];
-                      return (
-                        <button
-                          key={s}
-                          role="tab"
-                          aria-selected={on}
-                          onClick={() => setTab(s)}
-                          className={`flex flex-col items-start gap-1.5 rounded-2xl border p-2.5 text-start transition ${on ? "border-glocal-cyan/70 bg-glocal-cyan/15" : "border-gray-900/10 bg-white/40 hover:bg-white/70 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"}`}
-                          data-testid={`stage-tab-${s}`}
-                        >
-                          <span className="flex w-full items-center justify-between gap-1">
-                            <span className="text-[13px] font-semibold leading-tight">{t(`stage_${s}` as Key)}</span>
-                            <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400">{done}/{list.length}</span>
-                          </span>
-                          <span className="block h-1.5 w-full overflow-hidden rounded-full bg-gray-900/10 dark:bg-white/10">
-                            <span className="block h-full rounded-full" style={{ width: `${list.length ? (100 * done) / list.length : 0}%`, background: STAGE_COLOR[s] }} />
-                          </span>
-                          <span className="text-[11px] text-gray-500 dark:text-gray-400">{d ? dateLabel(d) : "—"}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="mt-2 flex items-center gap-2 text-sm">
-                    <label className="text-xs text-gray-500 dark:text-gray-400" htmlFor="stage-date">{t("stageDate")}</label>
-                    <input
-                      id="stage-date"
-                      type="date"
-                      className="input w-auto py-1"
-                      value={task[stageDueKey(tab as Exclude<Stage, "published">)] ?? ""}
-                      disabled={ro}
-                      onChange={(e) => save({ [stageDueKey(tab)]: e.target.value || null })}
-                      data-testid="stage-date"
-                    />
-                  </div>
+                  {WORK_STAGES.map((s) => {
+                    const list = stepsOf(s);
+                    const done = list.filter((i) => i.done).length;
+                    const cur = task.stage === s;
+                    const past = STAGES.indexOf(task.stage) > STAGES.indexOf(s);
+                    const d = task[stageDueKey(s)];
+                    return (
+                      <section
+                        key={s}
+                        className={`card overflow-hidden p-0 transition ${cur ? "ring-2" : past ? "opacity-80" : ""}`}
+                        style={cur ? ({ "--tw-ring-color": STAGE_COLOR[s] } as React.CSSProperties) : undefined}
+                        data-testid={`stage-section-${s}`}
+                        data-current={cur}
+                      >
+                        <header className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-2.5">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STAGE_COLOR[s] }} />
+                          <h3 className="text-sm font-semibold">{t(`stage_${s}` as Key)}</h3>
+                          {cur && <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-gray-950" style={{ background: STAGE_COLOR[s] }} data-testid="stage-current">{t("stageNow")}</span>}
+                          {past && <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400">✓ {t("stageDone")}</span>}
+                          <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400" data-testid={`stage-count-${s}`}>{done}/{list.length}</span>
+                          <input
+                            type="date"
+                            className="input ms-auto w-auto py-0.5 text-xs"
+                            value={d ?? ""}
+                            disabled={ro}
+                            aria-label={`${t("stageDate")}: ${t(`stage_${s}` as Key)}`}
+                            onChange={(e) => save({ [stageDueKey(s)]: e.target.value || null })}
+                            data-testid={`stage-date-${s}`}
+                          />
+                        </header>
+                        <span className="mx-3 mt-2 block h-1 overflow-hidden rounded-full bg-gray-900/10 dark:bg-white/10">
+                          <span className="block h-full rounded-full transition-all" style={{ width: `${list.length ? (100 * done) / list.length : 0}%`, background: STAGE_COLOR[s] }} />
+                        </span>
+                        <div className="p-1.5">{renderSteps(list, s)}</div>
+                      </section>
+                    );
+                  })}
                 </div>
               ) : (
-                <div className="flex items-center gap-2">
-                  <label className="label mb-0" htmlFor="task-status">{t("status")}</label>
-                  <select
-                    id="task-status"
-                    className="input w-auto py-1.5"
-                    value={task.status}
-                    disabled={ro}
-                    onChange={(e) => save({ status: e.target.value as TaskStatus })}
-                    data-testid="drawer-status"
-                  >
-                    {TASK_STATUSES.map((s) => <option key={s} value={s}>{t(`status_${s}`)}</option>)}
-                  </select>
-                </div>
+                <>
+                  <div className="flex items-center gap-2">
+                    <label className="label mb-0" htmlFor="task-status">{t("status")}</label>
+                    <select
+                      id="task-status"
+                      className="input w-auto py-1.5"
+                      value={task.status}
+                      disabled={ro}
+                      onChange={(e) => save({ status: e.target.value as TaskStatus })}
+                      data-testid="drawer-status"
+                    >
+                      {TASK_STATUSES.map((s) => <option key={s} value={s}>{t(`status_${s}`)}</option>)}
+                    </select>
+                  </div>
+                  <div className="card p-2">{renderSteps(allItems, null)}</div>
+                </>
               )}
-
-              <div className="card p-2">
-                <ul className="space-y-0.5" data-testid="checklist">
-                  {items.map((item, i) => (
-                    <li key={item.id} className="group flex items-center gap-2 rounded-xl px-1.5 py-1 hover:bg-white/60 dark:hover:bg-white/5">
-                      <input
-                        type="checkbox"
-                        className="h-5 w-5 shrink-0 accent-glocal dark:accent-glocal-cyan"
-                        checked={item.done}
-                        disabled={ro}
-                        onChange={() => toggle(item)}
-                        aria-label={item.text}
-                        data-testid="checklist-checkbox"
-                      />
-                      <input
-                        key={item.text}
-                        dir="auto"
-                        className={`bidi min-w-0 flex-1 rounded bg-transparent px-1 py-1 text-[15px] outline-none focus:bg-white/80 focus:ring-1 focus:ring-glocal-cyan/50 disabled:cursor-default dark:focus:bg-white/10 ${item.done ? "text-gray-400 line-through" : ""}`}
-                        defaultValue={item.text}
-                        disabled={ro}
-                        onBlur={(e) => renameItem(item, e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-                        data-testid="checklist-text"
-                      />
-                      <StepPerson item={item} ro={ro} onPick={(id) => assignStep(item, id)} />
-                      {!ro && (
-                        <div className="flex shrink-0 items-center">
-                          <button className="btn-ghost p-1" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t("moveUp")} title={t("moveUp")}>
-                            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 15l6-6 6 6" /></svg>
-                          </button>
-                          <button className="btn-ghost p-1" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label={t("moveDown")} title={t("moveDown")}>
-                            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" /></svg>
-                          </button>
-                          <button className="btn-ghost p-1 text-gray-400 hover:text-red-600" onClick={() => removeItem(item)} aria-label={t("delete")} title={t("delete")} data-testid="checklist-delete">
-                            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                          </button>
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                {!ro && (
-                  <form
-                    className="mt-1 flex gap-2 p-1"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      addItem();
-                    }}
-                  >
-                    <input dir="auto" className="input bidi" placeholder={t("addStep")} value={newItem} onChange={(e) => setNewItem(e.target.value)} data-testid="checklist-new" />
-                    <button className="btn-primary shrink-0" type="submit" disabled={!newItem.trim()} data-testid="checklist-add">{t("addItem")}</button>
-                  </form>
-                )}
-              </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="card flex flex-col p-3">

@@ -1,7 +1,7 @@
 // Small building blocks shared by Focus, the production line and task details.
 import { useI18n, type Key } from "../lib/i18n";
 import { useData } from "../lib/data";
-import { daysUntil, focusDate, initials, isDone, lane, nextStage, nextStep, stageItems } from "../lib/planner";
+import { daysUntil, focusDate, initials, isDone, lane, nextStage, nextStep, stageAfterStep, stageItems } from "../lib/planner";
 import * as act from "../lib/actions";
 import type { ChecklistItem, Person, Stage, Task } from "../lib/types";
 import { STAGES } from "../lib/types";
@@ -158,8 +158,12 @@ export function useTaskMoves() {
     async doneStep(task: Task) {
       const step = nextStep(task);
       if (!step) return;
-      patchTask(task.id, (x) => ({ ...x, checklist_items: x.checklist_items.map((i) => (i.id === step.id ? { ...i, done: true } : i)) }));
-      await guard(() => act.updateChecklistItem(step.id, { done: true }));
+      const to = stageAfterStep(task, step, true);
+      patchTask(task.id, (x) => ({ ...x, ...(to ? { stage: to } : {}), checklist_items: x.checklist_items.map((i) => (i.id === step.id ? { ...i, done: true } : i)) }));
+      await guard(async () => {
+        await act.updateChecklistItem(step.id, { done: true });
+        if (to) await act.updateTask(task.id, { stage: to });
+      });
     },
     async setStage(task: Task, stage: Stage) {
       if (stage === task.stage) return;

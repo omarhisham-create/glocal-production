@@ -14,7 +14,7 @@ Permissions are enforced by the database itself (row-level security), so a Viewe
 
 - **Focus** (home): your most urgent task as a big card with a countdown ring, its next step and a one-tap "done" button. Below: the next 7 days, and three lanes, **Now / Soon / Later**. A task due within 3 days (or late) jumps into Now by itself. "Mine" shows only tasks you're on; "Everyone" shows the whole team.
 - **Production line**: four stations, Pre-production, Production, Post, Published. Drag a tile to the next station on a laptop, or use the arrows (on phones too). Tiles due within 3 days glow. Filter by brand, show, person or search. Small one-off jobs ("Other tasks", without stages) sit below the line.
-- **Task details**: priority, due date (quick buttons: Tomorrow / Thursday / Next week), who's on it (team members, or anyone without an account, like crew, hosts or freelancers: just type their name), a date and its own steps for each stage (each step can be given to one person), notes, and links (YouTube, Instagram, Drive, Figma… are labelled automatically).
+- **Task details**: priority, due date (quick buttons: Tomorrow / Thursday / Next week), who's on it (team members, or anyone without an account, like crew, hosts or freelancers: just type their name), a date and its own steps for each stage (each step can be given to one person; ticking all of a stage's steps moves the task to the next stage, up to Post-production), notes, and links (YouTube, Instagram, Drive, Figma… are labelled automatically).
 
 ---
 
@@ -128,7 +128,7 @@ With local Supabase and `npm run dev` running, and three users created (`omar@te
 export SUPABASE_ANON_KEY=<local anon key>
 node tests/permissions.test.mjs     # database permissions per role (55 checks)
 node tests/team-flow.mjs            # add member with temp password: typo check, copy box, first-sign-in password change
-node tests/e2e.mjs                  # real browser (55 checks): Focus, Production line, drag/arrows, task details, links, people, Arabic/RTL, dark mode, phone, viewer read-only
+node tests/e2e.mjs                  # real browser (57 checks): Focus, Production line, drag/arrows, task details, links, people, Arabic/RTL, dark mode, phone, viewer read-only
 node tests/auth-flows.local.mjs     # invite email, set password, magic link, remove member (uses local Mailpit)
 ```
 
