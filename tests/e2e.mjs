@@ -208,6 +208,61 @@ const goLine = async (page) => {
   await page.getByRole("link", { name: "Team" }).first().click();
   await page.getByTestId("member").first().waitFor();
   ok((await page.getByTestId("member").count()) >= 3, "Team page lists members");
+
+  // Templates: edit, then start a task from one
+  await page.getByRole("link", { name: "Templates" }).first().click();
+  await page.getByTestId("template-editor").waitFor();
+  ok((await page.getByTestId("template-tab").count()) === 2, "Templates: Long episode and Short / Reel to start with");
+  const tsec = (s) => page.getByTestId(`template-stage-${s}`);
+  const postBefore = await tsec("post").getByTestId("template-step").count();
+  await tsec("post").getByTestId("template-step-new").fill("Colour grading");
+  await tsec("post").getByTestId("template-step-new-days").fill("3");
+  await tsec("post").getByTestId("template-step-add").click();
+  await settle(page, 900);
+  ok((await tsec("post").getByTestId("template-step").count()) === postBefore + 1, "Templates: add a step");
+  await tsec("pre").getByTestId("template-step-text").first().fill("Idea, outline & research");
+  await tsec("pre").getByTestId("template-step-text").first().press("Enter");
+  await settle(page, 900);
+  await tsec("production").getByTestId("template-step-days").first().fill("5");
+  await tsec("production").getByTestId("template-step-days").first().press("Enter");
+  await settle(page, 900);
+  const preBefore = await tsec("pre").getByTestId("template-step").count();
+  await tsec("pre").getByTestId("template-step-delete").last().click();
+  await settle(page, 900);
+  ok((await tsec("pre").getByTestId("template-step").count()) === preBefore - 1, "Templates: remove a step");
+  await page.reload();
+  await page.getByTestId("template-editor").waitFor();
+  ok((await tsec("pre").getByTestId("template-step-text").first().inputValue()) === "Idea, outline & research", "Templates: edit a step (saved)");
+  ok((await tsec("production").getByTestId("template-step-days").first().inputValue()) === "5", "Templates: change a step's days (saved)");
+  const tplSteps = (await page.getByTestId("template-step").count());
+  await page.screenshot({ path: `${SHOTS}/7-templates.png` });
+
+  await goLine(page);
+  await page.getByTestId("new-task").click();
+  await page.getByTestId("task-title").fill("Osama Munir · Episode 4");
+  await page.locator("#task-brand").selectOption("glocal");
+  await page.locator("#task-show").selectOption({ label: "Osama Munir" });
+  await settle(page, 300);
+  ok((await page.getByTestId("template-option").filter({ hasText: "Long episode" }).getAttribute("aria-checked")) === "true", "New task: suggests the Long episode template for a long show");
+  await page.getByTestId("new-due-nextweek").click();
+  ok((await page.getByTestId("create-task").innerText()).includes(`${tplSteps} steps`), "New task: button says how many steps will be added");
+  await page.screenshot({ path: `${SHOTS}/8-new-from-template.png` });
+  await page.getByTestId("create-task").click();
+  await settle(page, 1200);
+  const all = await page.getByTestId("checklist-checkbox").count();
+  ok(all === tplSteps, "New task: all template steps added, each under its stage");
+  ok((await page.getByTestId("stage-section-production").getByTestId("step-date").first().inputValue()) !== "", "New task: step dates counted back from the due date");
+  const prodDate = await page.getByTestId("stage-section-production").getByTestId("step-date").first().inputValue();
+  await page.getByTestId("due-tomorrow").click();
+  await settle(page, 1500);
+  ok((await page.getByTestId("stage-section-production").getByTestId("step-date").first().inputValue()) !== prodDate, "New task: changing the due date moves the step dates");
+  await page.getByTestId("drawer-close").click();
+
+  // Admin on a phone-sized screen: the 5-tab bar still fits
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settle(page, 400);
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "phone (admin, 5 tabs): no sideways scrolling");
+  await page.screenshot({ path: `${SHOTS}/9-phone-admin.png` });
   await ctx.close();
 }
 

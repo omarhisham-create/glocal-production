@@ -170,6 +170,36 @@ const adminId = (await admin.auth.getUser()).data.user.id;
   await editor.from("checklist_items").delete().eq("id", step.data.id);
 }
 
+// Templates: everyone reads, only Admins change them; template step dates follow the due date
+{
+  const vRead = await viewer.from("task_templates").select("id, name, template_steps(id)");
+  ok(!vRead.error && vRead.data.length >= 2, "viewer can read templates");
+  const eNew = await editor.from("task_templates").insert({ name: "Editor template" }).select();
+  ok(!!eNew.error, "editor cannot add a template");
+  const tpl = vRead.data[0];
+  const eUp = await editor.from("task_templates").update({ name: "Hacked" }).eq("id", tpl.id).select();
+  ok(eUp.data?.length === 0 || eUp.error, "editor cannot rename a template");
+  const eStep = await editor.from("template_steps").insert({ template_id: tpl.id, stage: "pre", text: "x" }).select();
+  ok(!!eStep.error, "editor cannot add template steps");
+  const aNew = await admin.from("task_templates").insert({ name: "Admin test template" }).select().single();
+  const aStep = await admin.from("template_steps").insert({ template_id: aNew.data.id, stage: "post", text: "Edit", days_before_due: 2 }).select().single();
+  ok(!aNew.error && !aStep.error, "admin can add templates and steps");
+  const bad = await admin.from("template_steps").insert({ template_id: aNew.data.id, stage: "published", text: "x" }).select();
+  ok(!!bad.error, "template steps can't be in Published");
+  await admin.from("task_templates").delete().eq("id", aNew.data.id);
+  const gone = await admin.from("template_steps").select("id").eq("id", aStep.data.id);
+  ok(gone.data.length === 0, "deleting a template removes its steps");
+
+  const task = await editor.from("tasks").insert({ title: "Template date test", brand: "glocal", due_date: "2030-03-10" }).select().single();
+  const st = await editor.from("checklist_items").insert({ task_id: task.data.id, text: "Rough cut", stage: "post", position: 0, days_before_due: 3, due_date: "2030-03-07" }).select().single();
+  const manual = await editor.from("checklist_items").insert({ task_id: task.data.id, text: "Fixed", stage: "post", position: 1, due_date: "2030-03-01" }).select().single();
+  await editor.from("tasks").update({ due_date: "2030-03-20" }).eq("id", task.data.id);
+  const after = await editor.from("checklist_items").select("id, due_date").in("id", [st.data.id, manual.data.id]);
+  const byId = Object.fromEntries(after.data.map((r) => [r.id, r.due_date]));
+  ok(byId[st.data.id] === "2030-03-17" && byId[manual.data.id] === "2030-03-01", "moving the due date moves template step dates, not hand-picked ones");
+  await editor.from("tasks").delete().eq("id", task.data.id);
+}
+
 // Admin user management
 {
   const email = `temp${Date.now()}@test.local`;

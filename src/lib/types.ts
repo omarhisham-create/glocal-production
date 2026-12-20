@@ -17,6 +17,23 @@ export interface Profile {
   created_at: string;
 }
 
+export interface TemplateStep {
+  id: string;
+  template_id: string;
+  stage: Exclude<Stage, "published">;
+  text: string;
+  days_before_due: number | null;
+  position: number;
+}
+
+export interface TaskTemplate {
+  id: string;
+  name: string;
+  format: ShowFormat | null;
+  position: number;
+  template_steps: TemplateStep[];
+}
+
 /** Someone on tasks who has no account (crew, host, freelancer). */
 export interface Crew {
   id: string;
@@ -52,6 +69,8 @@ export interface ChecklistItem {
   assignee_profile_id: string | null;
   assignee_crew_id: string | null;
   due_date: string | null;
+  /** Set on steps made from a template: the date follows the task's due date. */
+  days_before_due: number | null;
 }
 
 export interface TaskLink {

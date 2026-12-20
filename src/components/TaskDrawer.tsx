@@ -50,7 +50,7 @@ export function Modal({ onClose, children, label }: { onClose: () => void; child
 
 export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreated }: Props) {
   const { t, lang } = useI18n();
-  const { tasks, shows, everyone, reload, patchTask } = useData();
+  const { tasks, shows, everyone, templates, reload, patchTask } = useData();
   const dateLabel = useDateLabel();
   const dueText = useDueText();
   const task = taskId ? tasks.find((x) => x.id === taskId) : undefined;
@@ -67,6 +67,10 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
   const [newItems, setNewItems] = useState<Record<string, string>>({});
   const [newLink, setNewLink] = useState("");
   const [newPerson, setNewPerson] = useState("");
+  // New task only: start from a template, and a due date to count step dates back from.
+  const [templateId, setTemplateId] = useState<string>("");
+  const [templateTouched, setTemplateTouched] = useState(false);
+  const [newDue, setNewDue] = useState<string | null>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
 
@@ -105,6 +109,16 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
     await run(() => act.updateTask(task.id, patch));
   }
 
+  // Suggest the template that matches the show's format, until someone picks one by hand.
+  const suggestedTemplate = useMemo(() => {
+    const f = shows.find((s) => s.id === showId)?.format;
+    return f ? templates.find((x) => x.format === f) : undefined;
+  }, [shows, showId, templates]);
+  useEffect(() => {
+    if (isNew && !templateTouched) setTemplateId(suggestedTemplate?.id ?? "");
+  }, [isNew, templateTouched, suggestedTemplate]);
+  const chosenTemplate = kind === "production" ? templates.find((x) => x.id === templateId) : undefined;
+
   async function onCreate() {
     if (!title.trim()) {
       setError(t("titleRequired"));
@@ -112,7 +126,8 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
     }
     setBusy(true);
     await run(async () => {
-      const id = await act.createTask({ title: title.trim(), brand, show_id: showId, kind, stage: defaults?.stage ?? "pre" });
+      const id = await act.createTask({ title: title.trim(), brand, show_id: showId, kind, stage: defaults?.stage ?? "pre", due_date: newDue });
+      if (chosenTemplate) await act.applyTemplate(id, chosenTemplate, newDue);
       await reload();
       onCreated?.(id);
     });
@@ -147,8 +162,9 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
   }
 
   async function setStepDate(item: ChecklistItem, due_date: string | null) {
-    setItems((list) => list.map((i) => (i.id === item.id ? { ...i, due_date } : i)));
-    await run(() => act.updateChecklistItem(item.id, { due_date }));
+    // A date picked by hand no longer follows the task's due date.
+    setItems((list) => list.map((i) => (i.id === item.id ? { ...i, due_date, days_before_due: null } : i)));
+    await run(() => act.updateChecklistItem(item.id, { due_date, days_before_due: null }));
   }
 
   async function addItem(stage: Stage | null) {
@@ -452,10 +468,57 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
         </div>
 
         {isNew ? (
-          <div className="flex justify-end gap-2 pt-2">
-            <button className="btn-ghost" onClick={onClose}>{t("cancel")}</button>
-            <button className="btn-primary" onClick={onCreate} disabled={busy} data-testid="create-task">{t("create")}</button>
-          </div>
+          <>
+            {kind === "production" && (
+              <div>
+                <div className="label">{t("startFrom")}</div>
+                <div className="space-y-2" role="radiogroup" aria-label={t("startFrom")}>
+                  {[...templates, null].map((tpl) => {
+                    const on = (tpl?.id ?? "") === templateId;
+                    const counts = tpl ? WORK_STAGES.map((s) => tpl.template_steps.filter((x) => x.stage === s).length).join(" + ") : "";
+                    return (
+                      <button
+                        key={tpl?.id ?? "empty"}
+                        role="radio"
+                        aria-checked={on}
+                        className={`block w-full rounded-2xl border p-3 text-start transition ${on ? "border-2 border-glocal-cyan bg-glocal-cyan/10" : "border-gray-900/10 bg-white/60 hover:bg-white/90 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"}`}
+                        onClick={() => {
+                          setTemplateTouched(true);
+                          setTemplateId(tpl?.id ?? "");
+                        }}
+                        data-testid="template-option"
+                        data-name={tpl?.name ?? ""}
+                      >
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="bidi font-semibold" dir="auto">{tpl ? tpl.name : t("templateEmpty")}</span>
+                          {tpl && tpl.id === suggestedTemplate?.id && <span className="rounded-md bg-glocal-cyan px-1.5 py-0.5 text-[11px] font-bold text-gray-950">{t("suggestedForShow")}</span>}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
+                          {tpl ? fill(t("templateCounts"), { counts }) : t("templateEmptyHint")}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <div>
+              <div className="label">{t("due")}</div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button className={pill(newDue === addDays(today, 1))} onClick={() => setNewDue(addDays(today, 1))}>{t("quickTomorrow")}</button>
+                <button className={pill(newDue === endOfWeek(today))} onClick={() => setNewDue(endOfWeek(today))}>{t("quickEndOfWeek")}</button>
+                <button className={pill(newDue === addDays(today, 7))} onClick={() => setNewDue(addDays(today, 7))} data-testid="new-due-nextweek">{t("quickNextWeek")}</button>
+                <input type="date" className="input w-auto py-1.5" value={newDue ?? ""} onChange={(e) => setNewDue(e.target.value || null)} aria-label={t("due")} data-testid="new-due" />
+              </div>
+              {chosenTemplate && !newDue && <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{t("templateNeedsDue")}</p>}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button className="btn-ghost" onClick={onClose}>{t("cancel")}</button>
+              <button className="btn-primary" onClick={onCreate} disabled={busy} data-testid="create-task">
+                {chosenTemplate ? fill(t("createWithSteps"), { n: chosenTemplate.template_steps.length }) : t("create")}
+              </button>
+            </div>
+          </>
         ) : (
           task && (
             <>

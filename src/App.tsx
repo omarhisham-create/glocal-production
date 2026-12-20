@@ -13,6 +13,7 @@ import Line from "./pages/Line";
 import Shows from "./pages/Shows";
 import ShowDetail from "./pages/ShowDetail";
 import Team from "./pages/Team";
+import Templates from "./pages/Templates";
 import { Spinner } from "./lib/ui";
 
 function I18nProvider({ children }: { children: React.ReactNode }) {
@@ -56,6 +57,7 @@ function Routed() {
           <Route path="/shows" element={<Shows />} />
           <Route path="/shows/:id" element={<ShowDetail />} />
           <Route path="/team" element={profile.role === "admin" ? <Team /> : <Navigate to="/" replace />} />
+          <Route path="/templates" element={profile.role === "admin" ? <Templates /> : <Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Layout>
