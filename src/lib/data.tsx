@@ -44,7 +44,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       supabase
         .from("tasks")
         .select(
-          "*, checklist_items(id, task_id, text, done, position, stage, assignee_profile_id, assignee_crew_id), task_links(id, task_id, url, title, position), task_assignees(profile_id), task_crew(crew_id)",
+          "*, checklist_items(id, task_id, text, done, position, stage, assignee_profile_id, assignee_crew_id, due_date), task_links(id, task_id, url, title, position), task_assignees(profile_id), task_crew(crew_id)",
         )
         .order("created_at"),
       supabase.from("profiles").select("*").order("created_at"),

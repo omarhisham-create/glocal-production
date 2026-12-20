@@ -421,3 +421,9 @@ alter table public.checklist_items
   add constraint checklist_items_one_assignee check (num_nonnulls(assignee_profile_id, assignee_crew_id) <= 1);
 grant insert (assignee_profile_id, assignee_crew_id) on public.checklist_items to authenticated;
 grant update (assignee_profile_id, assignee_crew_id) on public.checklist_items to authenticated;
+
+-- ===== supabase/migrations/20261220000003_step_dates.sql =====
+-- Glocal Production: an optional date on each step.
+alter table public.checklist_items add column due_date date;
+grant insert (due_date) on public.checklist_items to authenticated;
+grant update (due_date) on public.checklist_items to authenticated;

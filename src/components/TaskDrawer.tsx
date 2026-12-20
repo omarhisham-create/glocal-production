@@ -146,6 +146,11 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
     if (p && !isOn(p)) await togglePerson(p);
   }
 
+  async function setStepDate(item: ChecklistItem, due_date: string | null) {
+    setItems((list) => list.map((i) => (i.id === item.id ? { ...i, due_date } : i)));
+    await run(() => act.updateChecklistItem(item.id, { due_date }));
+  }
+
   async function addItem(stage: Stage | null) {
     const k = stage ?? "all";
     const text = (newItems[k] ?? "").trim();
@@ -297,6 +302,7 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
                 onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
                 data-testid="checklist-text"
               />
+              <StepDate item={item} ro={ro} onPick={(d) => setStepDate(item, d)} />
               <StepPerson item={item} ro={ro} onPick={(id) => assignStep(item, id)} />
               {!ro && (
                 <div className="flex shrink-0 items-center">
@@ -738,5 +744,52 @@ function StepPerson({ item, ro, onPick }: { item: ChecklistItem; ro: boolean; on
         ))}
       </select>
     </label>
+  );
+}
+
+/** When this step should be done: a small chip that opens the date picker. */
+function StepDate({ item, ro, onPick }: { item: ChecklistItem; ro: boolean; onPick: (iso: string | null) => void }) {
+  const { t } = useI18n();
+  const dateLabel = useDateLabel();
+  const dueText = useDueText();
+  const ref = useRef<HTMLInputElement>(null);
+  const d = item.due_date;
+  const tone = d && !item.done ? dueText(d).tone : "none";
+  const color =
+    tone === "late" ? "bg-red-500/15 text-red-700 dark:text-red-300" : tone === "hot" ? "bg-sports-orange/20 text-orange-800 dark:text-orange-200" : "bg-gray-900/5 text-gray-600 dark:bg-white/10 dark:text-gray-300";
+  if (ro) return d ? <span className={`shrink-0 rounded-lg px-2 py-0.5 text-xs ${color}`} data-testid="step-date-label">{dateLabel(d, false)}</span> : null;
+  return (
+    <span className="relative shrink-0">
+      <button
+        type="button"
+        className={`rounded-lg px-2 py-0.5 text-xs ${d ? color : "text-gray-400 hover:bg-gray-900/5 dark:hover:bg-white/10"}`}
+        onClick={() => {
+          const el = ref.current;
+          if (!el) return;
+          try {
+            el.showPicker();
+          } catch {
+            el.focus();
+          }
+        }}
+        title={d ? `${dateLabel(d)} · ${dueText(d).text}` : t("stepDateAdd")}
+        aria-label={`${t("stepDateAdd")}: ${item.text}`}
+        data-testid="step-date-btn"
+      >
+        {d ? dateLabel(d, false) : (
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+        )}
+      </button>
+      <input
+        ref={ref}
+        type="date"
+        tabIndex={-1}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+        value={d ?? ""}
+        onChange={(e) => onPick(e.target.value || null)}
+        data-testid="step-date"
+      />
+    </span>
   );
 }

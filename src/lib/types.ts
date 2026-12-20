@@ -51,6 +51,7 @@ export interface ChecklistItem {
   stage: Stage | null;
   assignee_profile_id: string | null;
   assignee_crew_id: string | null;
+  due_date: string | null;
 }
 
 export interface TaskLink {

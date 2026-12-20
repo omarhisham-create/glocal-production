@@ -219,6 +219,8 @@ export default function Focus() {
 function HeroNext({ task, canEdit, moves }: { task: Task; canEdit: boolean; moves: ReturnType<typeof useTaskMoves> }) {
   const { t } = useI18n();
   const { everyone } = useData();
+  const dateLabel = useDateLabel();
+  const dueText = useDueText();
   const step = nextStep(task);
   const who = step ? stepPerson(step, everyone) : undefined;
   const items = stageItems(task);
@@ -234,10 +236,19 @@ function HeroNext({ task, canEdit, moves }: { task: Task; canEdit: boolean; move
         <div className="bidi mt-0.5 font-semibold" dir="auto" data-testid="hero-next">
           {step ? step.text : items.length ? t("allStepsDone") : t("noStepsYet")}
         </div>
-        {who && (
-          <div className="mt-1 flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300" data-testid="hero-next-person">
-            <Avatar person={who} size={20} />
-            <span className="bidi" dir="auto">{who.name}</span>
+        {(who || step?.due_date) && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600 dark:text-gray-300">
+            {who && (
+              <span className="flex items-center gap-1.5" data-testid="hero-next-person">
+                <Avatar person={who} size={20} />
+                <span className="bidi" dir="auto">{who.name}</span>
+              </span>
+            )}
+            {step?.due_date && (
+              <span className={dueText(step.due_date).tone === "late" ? "font-medium text-red-600 dark:text-red-300" : dueText(step.due_date).tone === "hot" ? "font-medium text-orange-700 dark:text-orange-300" : ""} data-testid="hero-next-date">
+                {dateLabel(step.due_date)} · {dueText(step.due_date).text}
+              </span>
+            )}
           </div>
         )}
         <div className="mt-2"><StepBars task={task} /></div>

@@ -110,6 +110,11 @@ const goLine = async (page) => {
   const ahmedId = await sec("post").getByTestId("step-person-select").first().locator("option", { hasText: "Ahmed (camera)" }).getAttribute("value");
   await sec("post").getByTestId("step-person-select").first().selectOption(ahmedId);
   await settle(page, 700);
+  const tmr = new Date(Date.now() + 86400000);
+  const tomorrowISO = `${tmr.getFullYear()}-${String(tmr.getMonth() + 1).padStart(2, "0")}-${String(tmr.getDate()).padStart(2, "0")}`;
+  await sec("pre").getByTestId("step-date").first().fill(tomorrowISO);
+  await settle(page, 700);
+  ok((await sec("pre").getByTestId("step-date-btn").first().innerText()).trim().length > 0 && (await sec("pre").getByTestId("step-date").first().inputValue()) === tomorrowISO, "details: a step can have its own date");
   const omarPid = await sec("pre").getByTestId("step-person-select").first().locator("option", { hasText: "omar" }).first().getAttribute("value");
   await sec("pre").getByTestId("step-person-select").first().selectOption(omarPid);
   await settle(page, 700);
@@ -163,6 +168,7 @@ const goLine = async (page) => {
   ok((await page.getByTestId("scope-mine").getAttribute("aria-selected")) === "true", "Focus: opens on Mine when I have tasks");
   ok((await page.getByTestId("hero-title").innerText()).includes("Osama Munir"), "Focus: my most urgent task is up next");
   ok((await page.getByTestId("hero-next").innerText()).includes("Deck structure"), "Focus: shows the next step");
+  ok((await page.getByTestId("hero-next-date").innerText()).includes("Due tomorrow"), "Focus: shows the next step's date");
   ok((await page.getByTestId("countdown").innerText()).includes("1"), "Focus: countdown shows 1 day left");
   await page.screenshot({ path: `${SHOTS}/3-focus-en.png` });
   await page.getByTestId("hero-step-done").click();

@@ -40,7 +40,7 @@ export async function addChecklistItem(task_id: string, text: string, position: 
   check(await supabase.from("checklist_items").insert({ task_id, text, position, stage }));
 }
 
-export async function updateChecklistItem(id: string, patch: Partial<{ text: string; done: boolean; position: number; assignee_profile_id: string | null; assignee_crew_id: string | null }>) {
+export async function updateChecklistItem(id: string, patch: Partial<{ text: string; done: boolean; position: number; assignee_profile_id: string | null; assignee_crew_id: string | null; due_date: string | null }>) {
   check(await supabase.from("checklist_items").update(patch).eq("id", id));
 }
 

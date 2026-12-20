@@ -49,13 +49,19 @@ export function nextStage(s: Stage): Stage | null {
   return i < STAGES.length - 1 ? STAGES[i + 1] : null;
 }
 
-/** The date that matters most right now: the current stage's date if set, else the task's due date. */
+/**
+ * The date that matters most right now: the earliest of the next open step dates in the
+ * current stage, the current stage's date and the task's due date.
+ */
 export function focusDate(t: Task): string | null {
+  const dates: string[] = [];
+  if (t.due_date) dates.push(t.due_date);
   if (t.kind === "production") {
     const stageDue = t.stage === "pre" ? t.pre_due : t.stage === "production" ? t.production_due : t.stage === "post" ? t.post_due : null;
-    if (stageDue && (!t.due_date || stageDue < t.due_date)) return stageDue;
+    if (stageDue) dates.push(stageDue);
   }
-  return t.due_date;
+  if (!isDone(t)) for (const i of stageItems(t)) if (!i.done && i.due_date) dates.push(i.due_date);
+  return dates.length ? dates.sort()[0] : null;
 }
 
 /** Due within 3 days (or late) always counts as Now, whatever priority was picked. */
