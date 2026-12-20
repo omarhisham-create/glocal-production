@@ -51,6 +51,22 @@ body {
 
 html.dark {
   background-color: #0e0326;
+  /* Native parts (dropdown lists, date pickers, scrollbars) follow dark mode too. */
+  color-scheme: dark;
+}
+html:not(.dark) {
+  color-scheme: light;
+}
+
+/* Dropdown lists are drawn by the browser, not on the glass panel behind the select,
+   so give the options their own solid colours. */
+select option {
+  background-color: #ffffff;
+  color: #1a0f24;
+}
+html.dark select option {
+  background-color: #1e0b3d;
+  color: #f3eef8;
 }
 
 /* Glassy backdrop: soft brand-colored glows behind translucent panels. A fixed layer
