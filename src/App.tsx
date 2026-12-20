@@ -8,7 +8,8 @@ import type { Lang } from "./lib/types";
 import Layout from "./components/Layout";
 import Login from "./pages/Login";
 import SetPassword from "./pages/SetPassword";
-import Board from "./pages/Board";
+import Focus from "./pages/Focus";
+import Line from "./pages/Line";
 import Shows from "./pages/Shows";
 import ShowDetail from "./pages/ShowDetail";
 import Team from "./pages/Team";
@@ -50,7 +51,8 @@ function Routed() {
     <DataProvider>
       <Layout>
         <Routes>
-          <Route path="/" element={<Board />} />
+          <Route path="/" element={<Focus />} />
+          <Route path="/line" element={<Line />} />
           <Route path="/shows" element={<Shows />} />
           <Route path="/shows/:id" element={<ShowDetail />} />
           <Route path="/team" element={profile.role === "admin" ? <Team /> : <Navigate to="/" replace />} />

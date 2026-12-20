@@ -102,6 +102,38 @@ const adminId = (await admin.auth.getUser()).data.user.id;
   ok(!!fn.error, "editor cannot add users");
 }
 
+// Planner details: stages, priority, dates, notes, links, people
+{
+  const { data: t } = await admin.from("tasks").select("id").limit(1).single();
+  const vUp = await viewer.from("tasks").update({ stage: "post", priority: "now", due_date: "2030-01-01", notes: "x" }).eq("id", t.id).select();
+  ok(vUp.data?.length === 0 || vUp.error, "viewer cannot change stage, priority, due date or notes");
+  const vLink = await viewer.from("task_links").insert({ task_id: t.id, url: "https://example.com" }).select();
+  ok(!!vLink.error, "viewer cannot add a link");
+  const vPerson = await viewer.from("task_assignees").insert({ task_id: t.id, profile_id: viewerId }).select();
+  ok(!!vPerson.error, "viewer cannot put people on a task");
+
+  const eUp = await editor.from("tasks").update({ stage: "production", priority: "now", due_date: "2030-01-02", pre_due: "2029-12-30", notes: "Tone: warm" }).eq("id", t.id).select().single();
+  ok(!eUp.error && eUp.data.stage === "production" && eUp.data.due_date === "2030-01-02", "editor can set stage, priority, due date and notes");
+  const bad = await editor.from("task_links").insert({ task_id: t.id, url: "javascript:alert(1)" }).select();
+  ok(!!bad.error, "links must be http(s)");
+  const eLink = await editor.from("task_links").insert({ task_id: t.id, url: "https://youtube.com/watch?v=1", position: 0 }).select().single();
+  ok(!eLink.error, "editor can add a link");
+  const ePerson = await editor.from("task_assignees").insert({ task_id: t.id, profile_id: viewerId }).select();
+  ok(!ePerson.error, "editor can put someone on a task");
+  const vRead = await viewer.from("tasks").select("id, notes, task_links(url), task_assignees(profile_id)").eq("id", t.id).single();
+  ok(vRead.data?.task_links.length === 1 && vRead.data.task_assignees.length === 1 && vRead.data.notes === "Tone: warm", "viewer can read links, people and notes");
+  const vDelLink = await viewer.from("task_links").delete().eq("id", eLink.data.id).select();
+  ok(vDelLink.data?.length === 0 || vDelLink.error, "viewer cannot delete a link");
+  const step = await editor.from("checklist_items").insert({ task_id: t.id, text: "Rough cut", position: 99, stage: "post" }).select().single();
+  ok(!step.error && step.data.stage === "post", "editor can add a step to a stage");
+  const anonLinks = await anon.from("task_links").select("id");
+  ok(anonLinks.error || anonLinks.data.length === 0, "logged-out user cannot read links");
+  await editor.from("checklist_items").delete().eq("id", step.data.id);
+  await editor.from("task_links").delete().eq("id", eLink.data.id);
+  await editor.from("task_assignees").delete().eq("task_id", t.id).eq("profile_id", viewerId);
+  await editor.from("tasks").update({ stage: "pre", priority: "soon", due_date: null, pre_due: null, notes: "" }).eq("id", t.id);
+}
+
 // Admin user management
 {
   const email = `temp${Date.now()}@test.local`;

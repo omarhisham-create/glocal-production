@@ -1,4 +1,5 @@
-// End-to-end check in a real browser. Run with the app on BASE_URL.
+// End-to-end check in a real browser. Run with the app on BASE_URL and a freshly reset
+// local database with the three test users (see README "Tests").
 // node tests/e2e.mjs   (CHROME=/path/to/chrome to use an installed Chrome)
 import { chromium, devices } from "@playwright/test";
 
@@ -15,122 +16,169 @@ const ok = (c, n) => {
 async function login(ctx, email) {
   const page = await ctx.newPage();
   page.on("dialog", (d) => d.accept());
-  page.on("pageerror", (e) => console.log("  page error:", e.message));
+  page.on("pageerror", (e) => {
+    console.log("  page error:", e.message);
+    failures++;
+  });
   await page.goto(BASE);
   await page.getByTestId("login-email").fill(email);
   await page.getByTestId("login-password").fill(PW);
   await page.getByTestId("login-submit").click();
-  await page.getByTestId("task-card").first().waitFor({ timeout: 15000 });
+  await page.getByTestId("focus-headline").waitFor({ timeout: 15000 });
+  if ((await page.locator("html").getAttribute("lang")) === "ar") {
+    await page.getByTestId("lang-toggle").click();
+    await page.waitForTimeout(300);
+  }
   return page;
 }
 
-const settle = (page) => page.waitForTimeout(400);
-const card = (page, title) => page.locator(`[data-testid=task-card][data-task-title="${title}"]`);
+const settle = (page, ms = 500) => page.waitForTimeout(ms);
+const tile = (page, title) => page.locator(`[data-testid=tile][data-task-title="${title}"]`);
+const station = (page, s) => page.getByTestId(`station-${s}`);
+const goLine = async (page) => {
+  await page.getByRole("link", { name: "Production line" }).first().click();
+  await page.getByTestId("station-pre").or(page.getByTestId("mobile-station-pre")).first().waitFor();
+  await settle(page, 300);
+};
 
 // ---------- Admin on a laptop ----------
 {
-  const ctx = await browser.newContext({ viewport: { width: 1366, height: 860 } });
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await login(ctx, process.env.TEST_ADMIN ?? "omar@test.local");
-  // Make sure we start in English
-  if ((await page.locator("html").getAttribute("lang")) === "ar") await page.getByTestId("lang-toggle").click();
-  await page.waitForTimeout(300);
-  ok((await page.getByTestId("task-card").count()) === 7, "board shows the 7 seeded tasks");
-  ok((await page.getByTestId("column-todo").getByTestId("task-card").count()) === 7, "all seeded tasks are in To do");
-  ok((await card(page, "Upgrade Minis").innerText()).includes("0/3"), "card shows checklist progress 0/3");
-  await page.screenshot({ path: `${SHOTS}/1-laptop-board-en.png` });
+  ok((await page.getByTestId("scope-all").innerText()).includes("7"), "Focus: Everyone shows the 7 open seeded tasks");
+  ok((await page.getByTestId("hero").count()) === 1, "Focus: shows an Up next card");
 
-  // Drag "Upgrade Minis" to In progress
-  const src = card(page, "Upgrade Minis");
-  const dst = page.getByTestId("column-in_progress");
-  const a = await src.boundingBox();
-  const b = await dst.boundingBox();
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await goLine(page);
+  ok((await page.getByTestId("tile").count()) === 5, "line: 5 production tasks on the line");
+  ok((await page.getByTestId("simple-task").count()) === 2, "line: 2 simple tasks under Other tasks");
+  ok((await station(page, "pre").getByTestId("tile").count()) === 5, "line: seeded tasks start in Pre-production");
+  await page.screenshot({ path: `${SHOTS}/1-line-en.png` });
+
+  // Drag "Upgrade Minis" to Production
+  const a = await tile(page, "Upgrade Minis").boundingBox();
+  const b = await station(page, "production").boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + 20);
   await page.mouse.down();
-  await page.mouse.move(a.x + a.width / 2 + 20, a.y + a.height / 2 + 5, { steps: 5 });
-  await page.mouse.move(b.x + b.width / 2, b.y + 80, { steps: 15 });
+  await page.mouse.move(a.x + a.width / 2 + 20, a.y + 25, { steps: 5 });
+  await page.mouse.move(b.x + b.width / 2, b.y + 200, { steps: 15 });
   await page.mouse.up();
-  await page.waitForTimeout(800);
-  ok((await dst.getByText("Upgrade Minis").count()) === 1, "drag and drop moves a task to In progress");
+  await settle(page, 800);
+  ok((await station(page, "production").getByText("Upgrade Minis").count()) === 1, "line: drag and drop moves a task to Production");
 
-  // Open card, tick item, add item, reorder, delete
-  await card(page, "Upgrade Minis").click();
-  await page.getByTestId("checklist-checkbox").first().check();
-  await page.getByTestId("checklist-new").fill("Edit تجربة");
+  // Arrows
+  const osama = "Osama Munir Ramadan show presentation";
+  await tile(page, osama).getByTestId("tile-forward").click();
+  await settle(page);
+  ok((await station(page, "production").getByText(osama).count()) === 1, "line: forward arrow moves to the next stage");
+  await tile(page, osama).getByTestId("tile-back").click();
+  await settle(page);
+  ok((await station(page, "pre").getByText(osama).count()) === 1, "line: back arrow moves it back");
+
+  // Task details
+  await tile(page, osama).click();
+  await page.getByTestId("priority-now").click();
+  await page.getByTestId("due-tomorrow").click();
+  await settle(page);
+  ok((await page.getByTestId("due-label").innerText()).includes("Due tomorrow"), "details: quick due date (Tomorrow)");
+  await page.getByTestId("person-toggle").filter({ hasText: "omar" }).click();
+  await page.getByTestId("checklist-new").fill("Deck structure");
   await page.getByTestId("checklist-add").click();
-  await page.waitForTimeout(800);
-  ok((await page.getByTestId("checklist-checkbox").count()) === 4, "can add a checklist item");
-  await page.locator('[data-testid=checklist] li').nth(3).getByRole("button", { name: "Move up" }).click();
-  await page.waitForTimeout(600);
-  const texts = await page.getByTestId("checklist-text").evaluateAll((els) => els.map((e) => e.value));
-  ok(texts[2] === "Edit تجربة", "can reorder checklist items");
-  await page.screenshot({ path: `${SHOTS}/2-laptop-task-open.png` });
-  await page.locator('[data-testid=checklist] li').nth(2).getByTestId("checklist-delete").click();
-  await page.waitForTimeout(600);
-  ok((await page.getByTestId("checklist-checkbox").count()) === 3, "can delete a checklist item");
+  await settle(page, 700);
+  await page.getByTestId("checklist-new").fill("Budget page ميزانية");
+  await page.getByTestId("checklist-add").click();
+  await settle(page, 700);
+  ok((await page.getByTestId("checklist-checkbox").count()) === 2, "details: add steps to Pre-production");
+  await page.getByTestId("stage-tab-post").click();
+  await page.getByTestId("checklist-new").fill("Arabic subtitles");
+  await page.getByTestId("checklist-add").click();
+  await settle(page, 700);
+  ok((await page.getByTestId("checklist-checkbox").count()) === 1, "details: each stage has its own steps");
+  await page.getByTestId("stage-tab-pre").click();
+  await page.getByTestId("link-new").fill("youtube.com/watch?v=abc123");
+  await page.getByTestId("link-add").click();
+  await settle(page, 700);
+  ok((await page.getByTestId("links").innerText()).includes("Video"), "details: pasted link is added and labelled Video");
+  await page.getByTestId("task-notes").fill("Tone: warm, family. نبرة دافئة");
+  await page.getByTestId("task-title").click(); // blur notes -> save
+  await settle(page, 700);
+  await page.screenshot({ path: `${SHOTS}/2-details.png` });
   await page.getByTestId("drawer-close").click();
-  await page.waitForTimeout(300);
-  ok((await card(page, "Upgrade Minis").innerText()).includes("1/3"), "card progress updates to 1/3");
+  await settle(page);
+  ok((await tile(page, osama).getByTestId("people-stack").count()) === 1, "line: tile shows who's on it");
+  ok(await tile(page, osama).evaluate((el) => el.classList.contains("glow-hot")), "line: due soon glows");
 
-  // Filters + search
+  // Reload: everything was saved
+  await page.reload();
+  await page.getByTestId("tile").first().waitFor();
+  await tile(page, osama).click();
+  ok((await page.getByTestId("task-notes").inputValue()).includes("نبرة دافئة"), "details: notes saved");
+  ok((await page.getByTestId("link-item").count()) === 1, "details: link saved");
+  await page.getByTestId("drawer-close").click();
+
+  // Filters
   await page.getByTestId("filter-brand").selectOption("glocal_sports");
   await settle(page);
-  ok((await page.getByTestId("task-card").count()) === 2, "brand filter works");
+  ok((await page.getByTestId("tile").count()) === 2, "line: brand filter");
   await page.getByTestId("filter-brand").selectOption("");
-  await page.getByTestId("search").fill("minis");
+  const omarId = await page.getByTestId("filter-person").locator("option", { hasText: "omar" }).getAttribute("value");
+  await page.getByTestId("filter-person").selectOption(omarId);
   await settle(page);
-  ok((await page.getByTestId("task-card").count()) === 1, "search by title works");
-  await page.getByTestId("search").fill("حصة");
+  ok((await page.getByTestId("tile").count()) === 1, "line: person filter");
+  await page.getByTestId("filter-person").selectOption("");
+  await page.getByTestId("search").fill("ألعاب");
   await settle(page);
-  ok((await page.getByTestId("task-card").count()) === 1, "search works with Arabic text");
+  ok((await page.getByTestId("tile").count()) === 1, "line: Arabic search");
   await page.getByTestId("search").fill("");
+
+  // Focus: my task is up next, mark a step done
+  await page.getByRole("link", { name: "Focus" }).first().click();
+  await page.getByTestId("hero").waitFor();
+  await settle(page);
+  ok((await page.getByTestId("scope-mine").getAttribute("aria-selected")) === "true", "Focus: opens on Mine when I have tasks");
+  ok((await page.getByTestId("hero-title").innerText()).includes("Osama Munir"), "Focus: my most urgent task is up next");
+  ok((await page.getByTestId("hero-next").innerText()).includes("Deck structure"), "Focus: shows the next step");
+  ok((await page.getByTestId("countdown").innerText()).includes("1"), "Focus: countdown shows 1 day left");
+  await page.screenshot({ path: `${SHOTS}/3-focus-en.png` });
+  await page.getByTestId("hero-step-done").click();
+  await settle(page);
+  ok((await page.getByTestId("hero-next").innerText()).includes("Budget page"), "Focus: Mark step done moves to the next step");
+  await page.getByTestId("hero-step-done").click();
+  await settle(page);
+  ok((await page.getByTestId("hero-advance").innerText()).includes("Production"), "Focus: when steps are done, offers to move to Production");
+  await page.getByTestId("hero-advance").click();
+  await settle(page);
+  ok((await page.getByTestId("hero-next").innerText()).length > 0, "Focus: task moved on to Production");
+  ok((await page.getByTestId("lane-now").getByText("Osama Munir").count()) >= 1, "Focus: due soon task sits in Now");
+  await page.getByTestId("scope-all").click();
+  await settle(page, 300);
+  ok((await page.getByTestId("lane-card").count()) === 7, "Focus: Everyone shows all open tasks");
 
   // Arabic + RTL
   await page.getByTestId("lang-toggle").click();
-  await page.waitForTimeout(400);
-  ok((await page.locator("html").getAttribute("dir")) === "rtl", "Arabic switches the page to RTL");
-  const colX = async (s) => (await page.getByTestId(`column-${s}`).boundingBox()).x;
-  ok((await colX("todo")) > (await colX("done")), "columns mirror in RTL (To do on the right)");
-  await page.screenshot({ path: `${SHOTS}/3-laptop-board-ar.png` });
-  await card(page, "Write 8 Business Class episodes").click();
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: `${SHOTS}/4-laptop-task-ar.png` });
-  await page.getByTestId("drawer-close").click();
-  // Remembered per user: reload and check
+  await settle(page);
+  ok((await page.locator("html").getAttribute("dir")) === "rtl", "Arabic: page is right-to-left");
+  await page.getByRole("link", { name: "خط الإنتاج" }).first().click();
+  await station(page, "pre").waitFor();
+  const pre = await station(page, "pre").boundingBox();
+  const prod = await station(page, "production").boundingBox();
+  ok(pre.x > prod.x, "Arabic: the production line runs right-to-left");
+  await page.screenshot({ path: `${SHOTS}/4-line-ar.png` });
   await page.reload();
-  await page.getByTestId("task-card").first().waitFor();
-  ok((await page.locator("html").getAttribute("lang")) === "ar", "language is remembered after reload");
+  await station(page, "pre").waitFor();
+  ok((await page.locator("html").getAttribute("lang")) === "ar", "Arabic: language remembered after reload");
+  await page.getByTestId("lang-toggle").click();
+  await settle(page);
 
-  // Dark mode
-  await page.getByTestId("theme-toggle").click(); // system -> light
-  await page.getByTestId("theme-toggle").click(); // light -> dark
-  ok(await page.locator("html").evaluate((e) => e.classList.contains("dark")), "dark mode toggles");
-  await page.screenshot({ path: `${SHOTS}/5-laptop-board-ar-dark.png` });
-  await page.getByTestId("theme-toggle").click(); // dark -> system
-  await page.getByTestId("lang-toggle").click(); // back to English
-  await page.waitForTimeout(300);
-
-  // Shows page
-  await page.getByRole("link", { name: "Shows" }).click();
+  // Dark mode, Shows, Team
+  await page.getByTestId("theme-toggle").click();
+  await page.getByTestId("theme-toggle").click();
+  ok(await page.evaluate(() => document.documentElement.classList.contains("dark")), "dark mode switches on");
+  await page.getByRole("link", { name: "Shows" }).first().click();
   await page.getByTestId("show-card").first().waitFor();
-  ok((await page.getByTestId("show-card").count()) === 7, "shows page lists 7 seeded shows");
-  await page.screenshot({ path: `${SHOTS}/6-laptop-shows.png` });
-  await page.getByText("Minis", { exact: true }).click();
-  await page.getByTestId("show-task").first().waitFor();
-  ok((await page.getByTestId("show-task").count()) === 1, "show page lists its tasks");
-  await page.screenshot({ path: `${SHOTS}/7-laptop-show-detail.png` });
-
-  // Team page
-  await page.getByRole("link", { name: "Team" }).click();
+  ok((await page.getByTestId("show-card").count()) === 7, "Shows page lists the 7 seeded shows");
+  await page.getByRole("link", { name: "Team" }).first().click();
   await page.getByTestId("member").first().waitFor();
-  ok((await page.getByTestId("member").count()) >= 3, "team page lists members");
-  await page.screenshot({ path: `${SHOTS}/8-laptop-team.png` });
-
-  // Put the task back for repeatable runs
-  await page.getByRole("link", { name: "Board" }).click();
-  await card(page, "Upgrade Minis").click();
-  await page.getByTestId("checklist-checkbox").first().uncheck();
-  await page.getByTestId("drawer-status").selectOption("todo");
-  await page.waitForTimeout(500);
+  ok((await page.getByTestId("member").count()) >= 3, "Team page lists members");
   await ctx.close();
 }
 
@@ -138,60 +186,51 @@ const card = (page, title) => page.locator(`[data-testid=task-card][data-task-ti
 {
   const ctx = await browser.newContext({ ...devices["iPhone 13"], defaultBrowserType: undefined });
   const page = await login(ctx, process.env.TEST_EDITOR ?? "editor@test.local");
-  await page.screenshot({ path: `${SHOTS}/9-phone-board-en.png` });
-  const sel = card(page, "Scout studios for long-format shows").getByTestId("card-status");
-  ok(await sel.isVisible(), "phone: each card has a status menu");
-  await sel.selectOption("in_progress");
-  await page.waitForTimeout(600);
-  await page.getByTestId("tab-in_progress").tap();
-  ok((await card(page, "Scout studios for long-format shows").count()) === 1, "phone: status menu moves the task");
-  await card(page, "Scout studios for long-format shows").getByTestId("card-status").selectOption("todo");
-  await page.getByTestId("tab-todo").tap();
-  await card(page, "Hire Content Producer & Reel Creator").tap();
-  await page.getByTestId("checklist-checkbox").first().waitFor();
-  await page.screenshot({ path: `${SHOTS}/10-phone-task-open.png` });
-  await page.getByTestId("checklist-checkbox").first().tap();
-  await page.waitForTimeout(500);
-  ok(await page.getByTestId("checklist-checkbox").first().isChecked(), "phone: can tick a checklist item");
-  await page.getByTestId("checklist-checkbox").first().tap();
-  await page.waitForTimeout(500);
-  await page.getByTestId("drawer-close").tap();
-  await page.getByTestId("lang-toggle").tap();
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: `${SHOTS}/11-phone-board-ar.png` });
-  const scroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
-  ok(scroll, "phone: no sideways scrolling in Arabic");
-  await page.getByTestId("lang-toggle").tap();
+  ok(await page.getByTestId("tabbar").isVisible(), "phone: tab bar at the bottom");
+  ok((await page.getByTestId("scope-all").getAttribute("aria-selected")) === "true", "phone: editor with no tasks sees Everyone");
+  const first = await page.getByTestId("hero-title").innerText();
+  await page.getByTestId("next-card").click();
+  await settle(page, 300);
+  ok((await page.getByTestId("hero-title").innerText()) !== first, "phone: Next card flips to the next task");
+  await page.screenshot({ path: `${SHOTS}/5-phone-focus.png` });
+  await page.getByTestId("tabbar").getByRole("link", { name: "Production line" }).click();
+  await page.getByTestId("mobile-station-pre").waitFor();
+  await page.getByTestId("stage-tab-m-production").click();
+  await settle(page, 400);
+  await page.screenshot({ path: `${SHOTS}/5b-phone-line.png` });
+  const before = await page.getByTestId("mobile-station-production").getByTestId("tile").count();
+  await page.getByTestId("mobile-station-production").getByTestId("tile").first().getByTestId("tile-forward").click();
+  await settle(page);
+  ok((await page.getByTestId("mobile-station-production").getByTestId("tile").count()) === before - 1, "phone: arrow moves a task on");
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "phone: no sideways scrolling");
+  await page.getByTestId("lang-toggle").click();
+  await settle(page);
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "phone Arabic: no sideways scrolling");
+  await page.screenshot({ path: `${SHOTS}/6-phone-line-ar.png` });
+  await page.getByTestId("lang-toggle").click();
   await ctx.close();
 }
 
-// ---------- Viewer ----------
+// ---------- Viewer: read-only ----------
 {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
   const page = await login(ctx, process.env.TEST_VIEWER ?? "viewer@test.local");
   ok((await page.getByTestId("new-task").count()) === 0, "viewer: no New task button");
-  ok((await page.getByRole("link", { name: "Team" }).count()) === 0, "viewer: no Team page link");
-  // Try dragging anyway
-  const src = card(page, "Upgrade Minis");
-  const a = await src.boundingBox();
-  const b = await page.getByTestId("column-done").boundingBox();
-  await page.mouse.move(a.x + 40, a.y + 20);
-  await page.mouse.down();
-  await page.mouse.move(b.x + 100, b.y + 80, { steps: 15 });
-  await page.mouse.up();
-  await page.waitForTimeout(600);
-  ok((await page.getByTestId("column-done").getByText("Upgrade Minis").count()) === 0, "viewer: cannot drag tasks");
-  await src.click();
+  ok((await page.getByTestId("hero-step-done").count()) === 0 && (await page.getByTestId("hero-advance").count()) === 0, "viewer: can't mark steps done");
+  ok((await page.getByRole("link", { name: "Team" }).count()) === 0, "viewer: no Team link");
+  await goLine(page);
+  ok((await page.getByTestId("tile-forward").count()) === 0, "viewer: no move arrows");
+  await page.getByTestId("tile").first().click();
   ok(await page.getByTestId("task-title").isDisabled(), "viewer: task fields are read-only");
-  ok(await page.getByTestId("checklist-checkbox").first().isDisabled(), "viewer: checklist can't be ticked");
+  ok(await page.getByTestId("task-notes").isDisabled(), "viewer: notes are read-only");
+  ok((await page.getByTestId("link-new").count()) === 0, "viewer: can't add links");
   ok((await page.getByTestId("delete-task").count()) === 0, "viewer: no delete button");
-  await page.screenshot({ path: `${SHOTS}/12-viewer-task.png` });
-  await page.goto(`${BASE}/team`);
-  await page.waitForTimeout(800);
+  await page.goto(BASE + "/team");
+  await settle(page);
   ok(!page.url().endsWith("/team"), "viewer: /team redirects away");
   await ctx.close();
 }
 
 await browser.close();
-console.log(failures ? `\n${failures} FAILED` : "\nAll browser tests passed");
+console.log(failures ? `\n${failures} browser test(s) failed` : "\nAll browser tests passed");
 process.exit(failures ? 1 : 0);

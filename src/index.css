@@ -114,3 +114,15 @@ html[dir="rtl"] .bidi {
 @utility card {
   @apply glass rounded-2xl;
 }
+
+/* Production line: tasks due within 3 days pulse softly. */
+@keyframes glow-hot {
+  from { box-shadow: 0 0 0 0 rgb(241 121 51 / 0.55); }
+  to { box-shadow: 0 0 0 10px rgb(241 121 51 / 0); }
+}
+.glow-hot {
+  animation: glow-hot 1.8s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .glow-hot { animation: none; }
+}

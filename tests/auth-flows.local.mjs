@@ -26,7 +26,7 @@ await admin.goto(BASE);
 await admin.getByTestId("login-email").fill("omar@test.local");
 await admin.getByTestId("login-password").fill("Passw0rd!");
 await admin.getByTestId("login-submit").click();
-await admin.getByTestId("task-card").first().waitFor();
+await admin.getByTestId("focus-headline").first().waitFor();
 await admin.goto(`${BASE}/team`);
 const email = `new${Date.now()}@test.local`;
 await admin.getByTestId("invite-email").fill(email);
@@ -44,7 +44,7 @@ await invitee.getByTestId("new-password").waitFor({ timeout: 15000 });
 ok(true, "invite link opens 'Set your password'");
 await invitee.getByTestId("new-password").fill("BrandNew123");
 await invitee.getByTestId("save-password").click();
-await invitee.getByTestId("task-card").first().waitFor();
+await invitee.getByTestId("focus-headline").first().waitFor();
 ok((await invitee.getByTestId("new-task").count()) === 0, "invited viewer lands on the board, read-only");
 
 // Magic link
@@ -58,7 +58,7 @@ await new Promise((r) => setTimeout(r, 1500));
 const link2 = await latestLink(email);
 ok(!!link2 && link2 !== link, "magic link email arrived");
 await ml.goto(link2);
-await ml.getByTestId("task-card").first().waitFor({ timeout: 15000 });
+await ml.getByTestId("focus-headline").first().waitFor({ timeout: 15000 });
 ok(true, "magic link signs the user in");
 
 // Clean up: remove the invited user

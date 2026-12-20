@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import type { Brand, TaskStatus } from "./types";
+import type { Brand, Priority, Stage, TaskKind, TaskStatus } from "./types";
 
 // Thin wrappers around database writes. Permissions are enforced by the database;
 // these just surface errors.
@@ -8,11 +8,26 @@ function check<T extends { error: { message: string } | null }>(r: T): T {
   return r;
 }
 
-export async function updateTask(id: string, patch: Partial<{ title: string; brand: Brand; show_id: string | null; status: TaskStatus }>) {
+export type TaskPatch = Partial<{
+  title: string;
+  brand: Brand;
+  show_id: string | null;
+  status: TaskStatus;
+  kind: TaskKind;
+  stage: Stage;
+  priority: Priority;
+  due_date: string | null;
+  pre_due: string | null;
+  production_due: string | null;
+  post_due: string | null;
+  notes: string;
+}>;
+
+export async function updateTask(id: string, patch: TaskPatch) {
   check(await supabase.from("tasks").update(patch).eq("id", id));
 }
 
-export async function createTask(v: { title: string; brand: Brand; show_id: string | null; status: TaskStatus }) {
+export async function createTask(v: TaskPatch & { title: string; brand: Brand }) {
   const r = check(await supabase.from("tasks").insert(v).select("id").single());
   return (r.data as { id: string }).id;
 }
@@ -21,8 +36,8 @@ export async function deleteTask(id: string) {
   check(await supabase.from("tasks").delete().eq("id", id));
 }
 
-export async function addChecklistItem(task_id: string, text: string, position: number) {
-  check(await supabase.from("checklist_items").insert({ task_id, text, position }));
+export async function addChecklistItem(task_id: string, text: string, position: number, stage: Stage | null = null) {
+  check(await supabase.from("checklist_items").insert({ task_id, text, position, stage }));
 }
 
 export async function updateChecklistItem(id: string, patch: Partial<{ text: string; done: boolean; position: number }>) {
@@ -31,4 +46,20 @@ export async function updateChecklistItem(id: string, patch: Partial<{ text: str
 
 export async function deleteChecklistItem(id: string) {
   check(await supabase.from("checklist_items").delete().eq("id", id));
+}
+
+export async function addLink(task_id: string, url: string, position: number) {
+  check(await supabase.from("task_links").insert({ task_id, url, position }));
+}
+
+export async function deleteLink(id: string) {
+  check(await supabase.from("task_links").delete().eq("id", id));
+}
+
+export async function addAssignee(task_id: string, profile_id: string) {
+  check(await supabase.from("task_assignees").insert({ task_id, profile_id }));
+}
+
+export async function removeAssignee(task_id: string, profile_id: string) {
+  check(await supabase.from("task_assignees").delete().eq("task_id", task_id).eq("profile_id", profile_id));
 }

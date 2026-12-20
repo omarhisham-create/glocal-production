@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { supabase } from "./supabase";
-import type { Show, Task } from "./types";
+import type { Profile, Show, Task } from "./types";
 
 interface DataState {
   shows: Show[];
   tasks: Task[];
+  people: Profile[];
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
@@ -15,6 +16,7 @@ interface DataState {
 const DataContext = createContext<DataState>({
   shows: [],
   tasks: [],
+  people: [],
   loading: true,
   error: null,
   reload: async () => {},
@@ -24,29 +26,35 @@ const DataContext = createContext<DataState>({
 export function DataProvider({ children }: { children: ReactNode }) {
   const [shows, setShows] = useState<Show[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [people, setPeople] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
 
   const reload = useCallback(async () => {
     const mySeq = ++seq.current;
-    const [s, t] = await Promise.all([
+    const [s, t, p] = await Promise.all([
       supabase.from("shows").select("*").order("created_at"),
       supabase
         .from("tasks")
-        .select("*, checklist_items(id, task_id, text, done, position)")
+        .select(
+          "*, checklist_items(id, task_id, text, done, position, stage), task_links(id, task_id, url, title, position), task_assignees(profile_id)",
+        )
         .order("created_at"),
+      supabase.from("profiles").select("*").order("created_at"),
     ]);
     if (mySeq !== seq.current) return; // a newer reload already finished
-    if (s.error || t.error) {
-      setError((s.error ?? t.error)!.message);
+    if (s.error || t.error || p.error) {
+      setError((s.error ?? t.error ?? p.error)!.message);
     } else {
       setError(null);
       setShows(s.data as Show[]);
+      setPeople(p.data as Profile[]);
       setTasks(
         (t.data as Task[]).map((task) => ({
           ...task,
           checklist_items: [...task.checklist_items].sort((a, b) => a.position - b.position),
+          task_links: [...task.task_links].sort((a, b) => a.position - b.position),
         })),
       );
     }
@@ -66,6 +74,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "shows" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "checklist_items" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "task_links" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "task_assignees" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, schedule)
       .subscribe();
     const onFocus = () => reload();
     window.addEventListener("focus", onFocus);
@@ -83,7 +94,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <DataContext.Provider value={{ shows, tasks, loading, error, reload, patchTask }}>
+    <DataContext.Provider value={{ shows, tasks, people, loading, error, reload, patchTask }}>
       {children}
     </DataContext.Provider>
   );

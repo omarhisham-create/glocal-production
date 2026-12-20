@@ -4,6 +4,9 @@ export type ShowFormat = "short" | "long";
 export type ShowStatus = "idea" | "in_development" | "in_production" | "on_air" | "paused";
 export type TaskStatus = "todo" | "in_progress" | "done";
 export type Lang = "en" | "ar";
+export type Stage = "pre" | "production" | "post" | "published";
+export type Priority = "now" | "soon" | "later";
+export type TaskKind = "production" | "simple";
 
 export interface Profile {
   id: string;
@@ -31,6 +34,15 @@ export interface ChecklistItem {
   text: string;
   done: boolean;
   position: number;
+  stage: Stage | null;
+}
+
+export interface TaskLink {
+  id: string;
+  task_id: string;
+  url: string;
+  title: string | null;
+  position: number;
 }
 
 export interface Task {
@@ -39,13 +51,26 @@ export interface Task {
   brand: Brand;
   show_id: string | null;
   status: TaskStatus;
+  kind: TaskKind;
+  stage: Stage;
+  priority: Priority;
+  due_date: string | null;
+  pre_due: string | null;
+  production_due: string | null;
+  post_due: string | null;
+  notes: string;
   created_at: string;
   updated_at: string;
   checklist_items: ChecklistItem[];
+  task_links: TaskLink[];
+  task_assignees: { profile_id: string }[];
 }
 
 export const BRANDS: Brand[] = ["glocal", "glocal_sports", "glocal_plus", "general"];
 export const TASK_STATUSES: TaskStatus[] = ["todo", "in_progress", "done"];
 export const SHOW_STATUSES: ShowStatus[] = ["idea", "in_development", "in_production", "on_air", "paused"];
 export const SHOW_FORMATS: ShowFormat[] = ["short", "long"];
+export const STAGES: Stage[] = ["pre", "production", "post", "published"];
+export const WORK_STAGES: Exclude<Stage, "published">[] = ["pre", "production", "post"];
+export const PRIORITIES: Priority[] = ["now", "soon", "later"];
 export const ROLES: Role[] = ["admin", "editor", "viewer"];

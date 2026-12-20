@@ -5,6 +5,7 @@ import { useI18n } from "../lib/i18n";
 import { useCanEdit } from "../lib/auth";
 import { BRANDS } from "../lib/types";
 import { Spinner, brandDot } from "../lib/ui";
+import { isDone } from "../lib/planner";
 import ShowForm from "../components/ShowForm";
 
 export default function Shows() {
@@ -40,7 +41,7 @@ export default function Shows() {
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {list.map((s) => {
                     const st = tasks.filter((x) => x.show_id === s.id);
-                    const done = st.filter((x) => x.status === "done").length;
+                    const done = st.filter(isDone).length;
                     return (
                       <Link key={s.id} to={`/shows/${s.id}`} className="card block p-3 hover:border-gray-300 dark:hover:border-gray-700" data-testid="show-card">
                         <div className="bidi font-medium" dir="auto">{s.name}</div>

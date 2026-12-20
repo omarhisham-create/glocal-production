@@ -1,6 +1,6 @@
 # Glocal Production
 
-A production planner for The Glocal team: a task board (To do / In progress / Done), shows grouped by brand, and team management. Works on phones and laptops, can be installed on a phone like an app, and switches between English and Arabic (full right-to-left layout).
+A production planner for The Glocal team: a **Focus** page that tells each person what to do next, a **Production line** where every piece moves through Pre-production → Production → Post → Published, shows grouped by brand, and team management. Works on phones and laptops, can be installed on a phone like an app, and switches between English and Arabic (full right-to-left layout).
 
 - **Admin**: everything, plus add/remove people and change roles
 - **Editor**: create, edit, move and delete tasks and shows
@@ -9,6 +9,12 @@ A production planner for The Glocal team: a task board (To do / In progress / Do
 Permissions are enforced by the database itself (row-level security), so a Viewer can't change anything even by calling the API directly.
 
 **Runs on free plans:** [Supabase](https://supabase.com) (login + database) and [Cloudflare Pages](https://pages.cloudflare.com) (hosting). Optional: [Brevo](https://www.brevo.com) (free email sending, for invite emails, magic links and password resets).
+
+## How the planner works
+
+- **Focus** (home): your most urgent task as a big card with a countdown ring, its next step and a one-tap "done" button. Below: the next 7 days, and three lanes, **Now / Soon / Later**. A task due within 3 days (or late) jumps into Now by itself. "Mine" shows only tasks you're on; "Everyone" shows the whole team.
+- **Production line**: four stations, Pre-production, Production, Post, Published. Drag a tile to the next station on a laptop, or use the arrows (on phones too). Tiles due within 3 days glow. Filter by brand, show, person or search. Small one-off jobs ("Other tasks", without stages) sit below the line.
+- **Task details**: priority, due date (quick buttons: Tomorrow / Thursday / Next week), who's on it, a date and its own steps for each stage, notes, and links (YouTube, Instagram, Drive, Figma… are labelled automatically).
 
 ---
 
@@ -57,7 +63,7 @@ In Supabase: **Authentication** → **Users** → **Add user** → **Create new 
 
 **The very first account created always becomes the Admin.** Everyone after that gets the role you choose when you add them.
 
-Open your Cloudflare address, sign in, and you'll see the board with the starting tasks.
+Open your Cloudflare address, sign in, and you'll see the Focus page with the starting tasks.
 
 ### 4. (Optional but recommended) Turn on email with Brevo
 
@@ -97,7 +103,8 @@ You can't remove yourself or demote the last Admin (so the team is never locked 
 - **Free-plan pause**: Supabase pauses free projects after 1 week with no activity. If the app ever stops loading after a quiet week, log in to Supabase and click **Restore project**. Normal daily use keeps it awake.
 - **Language** is saved per person; **light/dark** is saved per device (default follows the phone/laptop setting).
 - Changes made by one person show up for everyone else within a second or two, no refresh needed.
-- On phones, change a task's status with the **Move to** menu on each card. On laptops, drag cards between columns (or use the status menu inside the task).
+- On phones, use the bottom tab bar to switch pages, and the arrows on each tile to move it along the line. On laptops you can also drag tiles between stations.
+- **Updating an existing live project** to a new version: if the update adds a file in `supabase/migrations/`, open Supabase → **SQL Editor**, paste that one file's contents and click **Run** before (or right after) the new site goes live.
 
 ---
 
@@ -119,9 +126,9 @@ With local Supabase and `npm run dev` running, and three users created (`omar@te
 
 ```bash
 export SUPABASE_ANON_KEY=<local anon key>
-node tests/permissions.test.mjs     # database permissions per role (35 checks)
+node tests/permissions.test.mjs     # database permissions per role (43 checks)
 node tests/team-flow.mjs            # add member with temp password: typo check, copy box, first-sign-in password change
-node tests/e2e.mjs                  # real browser: laptop + phone, drag, checklist, Arabic/RTL, dark mode, viewer read-only
+node tests/e2e.mjs                  # real browser (49 checks): Focus, Production line, drag/arrows, task details, links, people, Arabic/RTL, dark mode, phone, viewer read-only
 node tests/auth-flows.local.mjs     # invite email, set password, magic link, remove member (uses local Mailpit)
 ```
 

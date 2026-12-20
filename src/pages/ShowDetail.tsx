@@ -4,8 +4,11 @@ import { supabase } from "../lib/supabase";
 import { useData } from "../lib/data";
 import { useI18n } from "../lib/i18n";
 import { useCanEdit } from "../lib/auth";
-import type { TaskStatus } from "../lib/types";
-import { BrandTag, Progress, Spinner, statusDot } from "../lib/ui";
+import { STAGES } from "../lib/types";
+import { BrandTag, Progress, Spinner } from "../lib/ui";
+import { isDone, focusDate } from "../lib/planner";
+import { PeopleStack, STAGE_COLOR, useDateLabel } from "../components/planner";
+import type { Key } from "../lib/i18n";
 import ShowForm from "../components/ShowForm";
 import TaskDrawer from "../components/TaskDrawer";
 
@@ -14,6 +17,7 @@ export default function ShowDetail() {
   const { t } = useI18n();
   const nav = useNavigate();
   const { shows, tasks, loading, reload } = useData();
+  const dateLabel = useDateLabel();
   const canEdit = useCanEdit();
   const [editing, setEditing] = useState(false);
   const [openId, setOpenId] = useState<string | null | undefined>(undefined);
@@ -30,8 +34,8 @@ export default function ShowDetail() {
     );
   }
   const showTasks = tasks.filter((x) => x.show_id === show.id);
-  const order: Record<TaskStatus, number> = { in_progress: 0, todo: 1, done: 2 };
-  showTasks.sort((a, b) => order[a.status] - order[b.status] || a.created_at.localeCompare(b.created_at));
+  const rank = (x: (typeof showTasks)[number]) => (isDone(x) ? 9 : x.kind === "production" ? STAGES.indexOf(x.stage) : 4);
+  showTasks.sort((a, b) => rank(a) - rank(b) || a.created_at.localeCompare(b.created_at));
 
   async function onDelete() {
     if (!confirm(t("confirmDeleteShow"))) return;
@@ -82,9 +86,11 @@ export default function ShowDetail() {
           {showTasks.map((task) => (
             <li key={task.id}>
               <button className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-white/50 dark:hover:bg-white/5" onClick={() => setOpenId(task.id)} data-testid="show-task">
-                <span className={`h-2 w-2 shrink-0 rounded-full ${statusDot[task.status]}`} />
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: task.kind === "production" ? STAGE_COLOR[task.stage] : "#9d8fb0" }} />
                 <span className="bidi min-w-0 flex-1 truncate" dir="auto">{task.title}</span>
-                <span className="shrink-0 text-xs text-gray-500">{t(`status_${task.status}`)}</span>
+                <PeopleStack task={task} max={2} />
+                {focusDate(task) && <span className="shrink-0 text-xs text-gray-500">{dateLabel(focusDate(task)!)}</span>}
+                <span className="shrink-0 text-xs text-gray-500">{task.kind === "production" ? t(`stage_${task.stage}` as Key) : t(`status_${task.status}`)}</span>
                 <span className="w-10 shrink-0 text-end">
                   <Progress done={task.checklist_items.filter((i) => i.done).length} total={task.checklist_items.length} />
                 </span>
@@ -98,7 +104,7 @@ export default function ShowDetail() {
         <TaskDrawer
           taskId={openId}
           canEdit={canEdit}
-          defaults={{ brand: show.brand, show_id: show.id, status: "todo" }}
+          defaults={{ brand: show.brand, show_id: show.id }}
           onClose={() => setOpenId(undefined)}
           onCreated={(nid) => setOpenId(nid)}
         />

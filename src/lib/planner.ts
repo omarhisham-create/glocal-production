@@ -1,0 +1,114 @@
+// Planner helpers: dates, urgency and "what's next" for a task. No React here.
+import type { ChecklistItem, Priority, Stage, Task } from "./types";
+import { STAGES } from "./types";
+
+/** Today's date as YYYY-MM-DD in the user's own time zone. */
+export function todayISO(d = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function addDays(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return todayISO(new Date(y, m - 1, d + n));
+}
+
+/** Whole days from today to the date (negative = late). */
+export function daysUntil(iso: string, today = todayISO()): number {
+  const [y1, m1, d1] = today.split("-").map(Number);
+  const [y2, m2, d2] = iso.split("-").map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+
+/** The coming Thursday (end of the Sunday–Thursday work week), or next week's if today is Thursday. */
+export function endOfWeek(today = todayISO()): string {
+  const [y, m, d] = today.split("-").map(Number);
+  const dow = new Date(y, m - 1, d).getDay(); // 0 = Sunday
+  const ahead = (4 - dow + 7) % 7 || 7;
+  return addDays(today, ahead);
+}
+
+export function isDone(t: Task): boolean {
+  return t.kind === "simple" ? t.status === "done" : t.stage === "published";
+}
+
+/** Steps that belong to the task's current stage (all steps for simple tasks). */
+export function stageItems(t: Task, stage: Stage = t.stage): ChecklistItem[] {
+  if (t.kind === "simple") return t.checklist_items;
+  return t.checklist_items.filter((i) => (i.stage ?? "pre") === stage);
+}
+
+export function nextStep(t: Task): ChecklistItem | undefined {
+  return stageItems(t).find((i) => !i.done);
+}
+
+export function nextStage(s: Stage): Stage | null {
+  const i = STAGES.indexOf(s);
+  return i < STAGES.length - 1 ? STAGES[i + 1] : null;
+}
+
+/** The date that matters most right now: the current stage's date if set, else the task's due date. */
+export function focusDate(t: Task): string | null {
+  if (t.kind === "production") {
+    const stageDue = t.stage === "pre" ? t.pre_due : t.stage === "production" ? t.production_due : t.stage === "post" ? t.post_due : null;
+    if (stageDue && (!t.due_date || stageDue < t.due_date)) return stageDue;
+  }
+  return t.due_date;
+}
+
+/** Due within 3 days (or late) always counts as Now, whatever priority was picked. */
+export function lane(t: Task, today = todayISO()): Priority {
+  const d = focusDate(t);
+  if (d && daysUntil(d, today) <= 3) return "now";
+  return t.priority;
+}
+
+const P: Record<Priority, number> = { now: 0, soon: 1, later: 2 };
+
+/** Most urgent first: late, then soonest date, then priority, then oldest. */
+export function byUrgency(today = todayISO()) {
+  return (a: Task, b: Task) => {
+    const da = focusDate(a);
+    const db = focusDate(b);
+    const la = P[lane(a, today)];
+    const lb = P[lane(b, today)];
+    if (la !== lb) return la - lb;
+    if (da && db && da !== db) return da < db ? -1 : 1;
+    if (da && !db) return -1;
+    if (!da && db) return 1;
+    if (P[a.priority] !== P[b.priority]) return P[a.priority] - P[b.priority];
+    return a.created_at.localeCompare(b.created_at);
+  };
+}
+
+export type LinkKind = "video" | "doc" | "post" | "design" | "link";
+
+export function linkKind(url: string): LinkKind {
+  let host = "";
+  try {
+    host = new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "link";
+  }
+  if (/(^|\.)(youtube\.com|youtu\.be|vimeo\.com|tiktok\.com)$/.test(host)) return "video";
+  if (/(^|\.)(instagram\.com|facebook\.com|fb\.watch|x\.com|twitter\.com|linkedin\.com|threads\.net)$/.test(host)) return "post";
+  if (/(^|\.)(figma\.com|canva\.com|behance\.net|dribbble\.com|pinterest\.com)$/.test(host)) return "design";
+  if (/(^|\.)(docs\.google\.com|drive\.google\.com|dropbox\.com|notion\.so|onedrive\.live\.com|sharepoint\.com)$/.test(host)) return "doc";
+  return "link";
+}
+
+export function linkLabel(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.hostname.replace(/^www\./, "") + (u.pathname.length > 1 ? u.pathname : "");
+  } catch {
+    return url;
+  }
+}
+
+export function initials(name: string): string {
+  const parts = name.trim().split(/[\s._@-]+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "")).toUpperCase();
+}

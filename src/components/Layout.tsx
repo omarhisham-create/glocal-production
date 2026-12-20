@@ -81,9 +81,12 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, []);
 
   const links = [
-    { to: "/", label: t("board"), end: true },
-    { to: "/shows", label: t("shows"), end: false },
-    ...(profile?.role === "admin" ? [{ to: "/team", label: t("team"), end: false }] : []),
+    { to: "/", label: t("focus"), end: true, icon: "M12 4a8 8 0 100 16 8 8 0 000-16zm0 5a3 3 0 100 6 3 3 0 000-6z" },
+    { to: "/line", label: t("line"), end: false, icon: "M3 12h18M6 8v8M12 8v8M18 8v8" },
+    { to: "/shows", label: t("shows"), end: false, icon: "M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zm5 4v6l5-3z" },
+    ...(profile?.role === "admin"
+      ? [{ to: "/team", label: t("team"), end: false, icon: "M9 11a3 3 0 100-6 3 3 0 000 6zm8 0a2.5 2.5 0 100-5M3 20a6 6 0 0112 0m2 0a5 5 0 00-3-4.6" }]
+      : []),
   ];
 
   return (
@@ -94,7 +97,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <img src="/logo-mark.png" alt="The Glocal" className="h-8 w-auto shrink-0 drop-shadow-[0_2px_6px_rgb(115_201_221/0.45)]" />
             <span className="hidden font-semibold sm:inline">{t("appName")}</span>
           </div>
-          <nav className="flex items-center gap-1">
+          <nav className="hidden items-center gap-1 sm:flex" aria-label={t("appName")}>
             {links.map((l) => (
               <NavLink
                 key={l.to}
@@ -135,7 +138,30 @@ export default function Layout({ children }: { children: ReactNode }) {
           </div>
         )}
       </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 sm:px-5 pb-[calc(1rem+env(safe-area-inset-bottom))]">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-5 sm:pb-[calc(1rem+env(safe-area-inset-bottom))]">{children}</main>
+      {/* Phone: tab bar at the bottom, in thumb reach. */}
+      <nav
+        className="glass fixed inset-x-3 !bg-white/85 dark:!bg-[#1a0a35]/85 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid rounded-3xl p-1 sm:hidden"
+        style={{ gridTemplateColumns: `repeat(${links.length}, minmax(0, 1fr))` }}
+        aria-label={t("appName")}
+        data-testid="tabbar"
+      >
+        {links.map((l) => (
+          <NavLink
+            key={l.to}
+            to={l.to}
+            end={l.end}
+            className={({ isActive }) =>
+              `flex flex-col items-center justify-center gap-0.5 rounded-2xl py-2 text-[11px] font-medium leading-tight ${isActive ? "bg-glocal text-white dark:bg-white/15" : "text-gray-600 dark:text-gray-300"}`
+            }
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d={l.icon} />
+            </svg>
+            <span className="text-center">{l.label}</span>
+          </NavLink>
+        ))}
+      </nav>
     </div>
   );
 }
