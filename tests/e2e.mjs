@@ -93,6 +93,17 @@ const goLine = async (page) => {
   await page.getByTestId("checklist-add").click();
   await settle(page, 700);
   ok((await page.getByTestId("checklist-checkbox").count()) === 1, "details: each stage has its own steps");
+  await page.getByTestId("person-new").fill("Ahmed (camera)");
+  await page.getByTestId("person-add").click();
+  await settle(page, 900);
+  ok((await page.getByTestId("crew-toggle").filter({ hasText: "Ahmed (camera)" }).getAttribute("aria-pressed")) === "true", "details: add someone without an account to the task");
+  const ahmedId = await page.getByTestId("step-person-select").first().locator("option", { hasText: "Ahmed (camera)" }).getAttribute("value");
+  await page.getByTestId("step-person-select").first().selectOption(ahmedId);
+  await settle(page, 700);
+  await page.getByTestId("stage-tab-pre").click();
+  const omarPid = await page.getByTestId("step-person-select").first().locator("option", { hasText: "omar" }).first().getAttribute("value");
+  await page.getByTestId("step-person-select").first().selectOption(omarPid);
+  await settle(page, 700);
   await page.getByTestId("stage-tab-pre").click();
   await page.getByTestId("link-new").fill("youtube.com/watch?v=abc123");
   await page.getByTestId("link-add").click();
@@ -113,6 +124,11 @@ const goLine = async (page) => {
   await tile(page, osama).click();
   ok((await page.getByTestId("task-notes").inputValue()).includes("نبرة دافئة"), "details: notes saved");
   ok((await page.getByTestId("link-item").count()) === 1, "details: link saved");
+  ok((await page.getByTestId("crew-toggle").filter({ hasText: "Ahmed (camera)" }).getAttribute("aria-pressed")) === "true", "details: person without an account saved on the task");
+  ok((await page.getByTestId("step-person-select").first().inputValue()) !== "", "details: step person saved (Pre-production)");
+  await page.getByTestId("stage-tab-post").click();
+  ok((await page.getByTestId("step-person-select").first().locator("option:checked").innerText()).includes("Ahmed"), "details: step given to someone without an account");
+  await page.getByTestId("stage-tab-pre").click();
   await page.getByTestId("drawer-close").click();
 
   // Filters
@@ -124,6 +140,10 @@ const goLine = async (page) => {
   await page.getByTestId("filter-person").selectOption(omarId);
   await settle(page);
   ok((await page.getByTestId("tile").count()) === 1, "line: person filter");
+  const crewId = await page.getByTestId("filter-person").locator("option", { hasText: "Ahmed" }).getAttribute("value");
+  await page.getByTestId("filter-person").selectOption(crewId);
+  await settle(page);
+  ok((await page.getByTestId("tile").count()) === 1, "line: filter by someone without an account");
   await page.getByTestId("filter-person").selectOption("");
   await page.getByTestId("search").fill("ألعاب");
   await settle(page);
@@ -224,6 +244,7 @@ const goLine = async (page) => {
   ok(await page.getByTestId("task-title").isDisabled(), "viewer: task fields are read-only");
   ok(await page.getByTestId("task-notes").isDisabled(), "viewer: notes are read-only");
   ok((await page.getByTestId("link-new").count()) === 0, "viewer: can't add links");
+  ok((await page.getByTestId("person-new").count()) === 0 && (await page.getByTestId("step-person-select").count()) === 0, "viewer: can't add people or assign steps");
   ok((await page.getByTestId("delete-task").count()) === 0, "viewer: no delete button");
   await page.goto(BASE + "/team");
   await settle(page);

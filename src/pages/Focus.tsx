@@ -7,7 +7,7 @@ import { PRIORITIES, type Priority, type Task } from "../lib/types";
 import { BrandTag, Spinner } from "../lib/ui";
 import { useMedia } from "../lib/useMedia";
 import TaskDrawer from "../components/TaskDrawer";
-import { CountdownRing, PeopleStack, StageTrack, StepBars, fill, useDateLabel, useDueText, useTaskMoves } from "../components/planner";
+import { Avatar, CountdownRing, PeopleStack, StageTrack, StepBars, fill, useDateLabel, useDueText, useTaskMoves, stepPerson } from "../components/planner";
 
 const LANE_DOT: Record<Priority, string> = { now: "bg-sports-orange", soon: "bg-glocal-cyan", later: "bg-gray-400" };
 
@@ -23,7 +23,7 @@ export default function Focus() {
   const today = todayISO();
 
   const open = useMemo(() => tasks.filter((x) => !isDone(x)).sort(byUrgency(today)), [tasks, today]);
-  const mineList = useMemo(() => open.filter((x) => x.task_assignees.some((a) => a.profile_id === profile?.id)), [open, profile?.id]);
+  const mineList = useMemo(() => open.filter((x) => x.task_assignees.some((a) => a.profile_id === profile?.id) || x.checklist_items.some((i) => !i.done && i.assignee_profile_id === profile?.id)), [open, profile?.id]);
   const [scope, setScope] = useState<"mine" | "all" | null>(null);
   const effScope = scope ?? (mineList.length ? "mine" : "all");
   const list = effScope === "mine" ? mineList : open;
@@ -218,7 +218,9 @@ export default function Focus() {
 
 function HeroNext({ task, canEdit, moves }: { task: Task; canEdit: boolean; moves: ReturnType<typeof useTaskMoves> }) {
   const { t } = useI18n();
+  const { everyone } = useData();
   const step = nextStep(task);
+  const who = step ? stepPerson(step, everyone) : undefined;
   const items = stageItems(task);
   const ns = task.kind === "production" ? nextStage(task.stage) : null;
   return (
@@ -232,6 +234,12 @@ function HeroNext({ task, canEdit, moves }: { task: Task; canEdit: boolean; move
         <div className="bidi mt-0.5 font-semibold" dir="auto" data-testid="hero-next">
           {step ? step.text : items.length ? t("allStepsDone") : t("noStepsYet")}
         </div>
+        {who && (
+          <div className="mt-1 flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300" data-testid="hero-next-person">
+            <Avatar person={who} size={20} />
+            <span className="bidi" dir="auto">{who.name}</span>
+          </div>
+        )}
         <div className="mt-2"><StepBars task={task} /></div>
       </div>
       {canEdit &&

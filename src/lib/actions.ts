@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import type { Brand, Priority, Stage, TaskKind, TaskStatus } from "./types";
+import type { Brand, Crew, Priority, Stage, TaskKind, TaskStatus } from "./types";
 
 // Thin wrappers around database writes. Permissions are enforced by the database;
 // these just surface errors.
@@ -40,7 +40,7 @@ export async function addChecklistItem(task_id: string, text: string, position: 
   check(await supabase.from("checklist_items").insert({ task_id, text, position, stage }));
 }
 
-export async function updateChecklistItem(id: string, patch: Partial<{ text: string; done: boolean; position: number }>) {
+export async function updateChecklistItem(id: string, patch: Partial<{ text: string; done: boolean; position: number; assignee_profile_id: string | null; assignee_crew_id: string | null }>) {
   check(await supabase.from("checklist_items").update(patch).eq("id", id));
 }
 
@@ -62,4 +62,24 @@ export async function addAssignee(task_id: string, profile_id: string) {
 
 export async function removeAssignee(task_id: string, profile_id: string) {
   check(await supabase.from("task_assignees").delete().eq("task_id", task_id).eq("profile_id", profile_id));
+}
+
+/** Add someone without an account. Returns the existing entry if the name is already there. */
+export async function addCrew(name: string): Promise<Crew> {
+  const clean = name.trim().replace(/\s+/g, " ");
+  const found = await supabase.from("crew").select("*").ilike("name", clean.replace(/[\\%_]/g, "\\$&")).maybeSingle();
+  if (found.data) return found.data as Crew;
+  return check(await supabase.from("crew").insert({ name: clean }).select().single()).data as Crew;
+}
+
+export async function deleteCrew(id: string) {
+  check(await supabase.from("crew").delete().eq("id", id));
+}
+
+export async function addCrewToTask(task_id: string, crew_id: string) {
+  check(await supabase.from("task_crew").insert({ task_id, crew_id }));
+}
+
+export async function removeCrewFromTask(task_id: string, crew_id: string) {
+  check(await supabase.from("task_crew").delete().eq("task_id", task_id).eq("crew_id", crew_id));
 }

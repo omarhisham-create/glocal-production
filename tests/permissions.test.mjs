@@ -134,6 +134,38 @@ const adminId = (await admin.auth.getUser()).data.user.id;
   await editor.from("tasks").update({ stage: "pre", priority: "soon", due_date: null, pre_due: null, notes: "" }).eq("id", t.id);
 }
 
+// People without an account (crew) and a person per step
+{
+  const { data: t } = await admin.from("tasks").select("id").limit(1).single();
+  const vCrew = await viewer.from("crew").insert({ name: "Viewer Freelancer" }).select();
+  ok(!!vCrew.error, "viewer cannot add someone without an account");
+  const crew = await editor.from("crew").insert({ name: "Ahmed (camera)" }).select().single();
+  ok(!crew.error, "editor can add someone without an account");
+  const dup = await editor.from("crew").insert({ name: "  ahmed (CAMERA) " }).select();
+  ok(!!dup.error, "the same name can't be added twice");
+  const vTc = await viewer.from("task_crew").insert({ task_id: t.id, crew_id: crew.data.id }).select();
+  ok(!!vTc.error, "viewer cannot put crew on a task");
+  const eTc = await editor.from("task_crew").insert({ task_id: t.id, crew_id: crew.data.id }).select();
+  ok(!eTc.error, "editor can put crew on a task");
+  const step = await editor.from("checklist_items").insert({ task_id: t.id, text: "Shoot B-roll", position: 98, stage: "production", assignee_crew_id: crew.data.id }).select().single();
+  ok(!step.error && step.data.assignee_crew_id === crew.data.id, "editor can give a step to a crew member");
+  const both = await editor.from("checklist_items").update({ assignee_profile_id: viewerId }).eq("id", step.data.id).select();
+  ok(!!both.error, "a step can't have two people");
+  const vStep = await viewer.from("checklist_items").update({ assignee_crew_id: null }).eq("id", step.data.id).select();
+  ok(vStep.data?.length === 0 || vStep.error, "viewer cannot reassign a step");
+  const vRead = await viewer.from("tasks").select("id, task_crew(crew_id), checklist_items(assignee_crew_id)").eq("id", t.id).single();
+  ok(vRead.data?.task_crew.length === 1 && vRead.data.checklist_items.some((i) => i.assignee_crew_id === crew.data.id), "viewer can see crew on tasks and steps");
+  const anonCrew = await anon.from("crew").select("id");
+  ok(anonCrew.error || anonCrew.data.length === 0, "logged-out user cannot read crew");
+  const vDel = await viewer.from("crew").delete().eq("id", crew.data.id).select();
+  ok(vDel.data?.length === 0 || vDel.error, "viewer cannot remove crew");
+  const eDel = await editor.from("crew").delete().eq("id", crew.data.id).select();
+  const after = await admin.from("checklist_items").select("assignee_crew_id").eq("id", step.data.id).single();
+  const tcAfter = await admin.from("task_crew").select("crew_id").eq("task_id", t.id);
+  ok(!eDel.error && after.data.assignee_crew_id === null && tcAfter.data.length === 0, "removing crew takes them off tasks and steps");
+  await editor.from("checklist_items").delete().eq("id", step.data.id);
+}
+
 // Admin user management
 {
   const email = `temp${Date.now()}@test.local`;

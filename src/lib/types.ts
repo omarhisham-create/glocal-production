@@ -17,6 +17,20 @@ export interface Profile {
   created_at: string;
 }
 
+/** Someone on tasks who has no account (crew, host, freelancer). */
+export interface Crew {
+  id: string;
+  name: string;
+  created_at: string;
+}
+
+/** Anyone who can be on a task: a team member or crew. */
+export interface Person {
+  id: string;
+  name: string;
+  crew: boolean;
+}
+
 export interface Show {
   id: string;
   name: string;
@@ -35,6 +49,8 @@ export interface ChecklistItem {
   done: boolean;
   position: number;
   stage: Stage | null;
+  assignee_profile_id: string | null;
+  assignee_crew_id: string | null;
 }
 
 export interface TaskLink {
@@ -64,6 +80,7 @@ export interface Task {
   checklist_items: ChecklistItem[];
   task_links: TaskLink[];
   task_assignees: { profile_id: string }[];
+  task_crew: { crew_id: string }[];
 }
 
 export const BRANDS: Brand[] = ["glocal", "glocal_sports", "glocal_plus", "general"];

@@ -130,7 +130,7 @@ function Tile({ task, draggable, onOpen }: { task: Task; draggable: boolean; onO
 
 export default function Line() {
   const { t } = useI18n();
-  const { tasks, shows, people, loading, error, patchTask, reload } = useData();
+  const { tasks, shows, everyone, loading, error, patchTask, reload } = useData();
   const canEdit = useCanEdit();
   const wide = useMedia("(min-width: 900px)");
   const moves = useTaskMoves();
@@ -158,7 +158,7 @@ export default function Line() {
         (x) =>
           (!brand || x.brand === brand) &&
           (!showId || x.show_id === showId) &&
-          (!person || x.task_assignees.some((a) => a.profile_id === person)) &&
+          (!person || x.task_assignees.some((a) => a.profile_id === person) || x.task_crew.some((c) => c.crew_id === person)) &&
           (!needle || x.title.toLocaleLowerCase().includes(needle)),
       )
       .sort(byUrgency());
@@ -234,7 +234,7 @@ export default function Line() {
         </select>
         <select className="input w-auto flex-1 sm:flex-none sm:max-w-52" value={person} onChange={(e) => setParam("person", e.target.value)} aria-label={t("people")} data-testid="filter-person">
           <option value="">{t("everyone")}</option>
-          {people.map((p) => <option key={p.id} value={p.id}>{p.full_name || p.email.split("@")[0]}</option>)}
+          {everyone.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         {hasFilters && <button className="btn-ghost" onClick={() => setParams(new URLSearchParams(), { replace: true })}>{t("clearFilters")}</button>}
         {canEdit && (

@@ -9,6 +9,7 @@ import {
   WORK_STAGES,
   type Brand,
   type ChecklistItem,
+  type Person,
   type Stage,
   type TaskKind,
   type TaskStatus,
@@ -16,7 +17,7 @@ import {
 import * as act from "../lib/actions";
 import { BrandTag } from "../lib/ui";
 import { addDays, endOfWeek, linkKind, linkLabel, todayISO } from "../lib/planner";
-import { Avatar, STAGE_COLOR, useDateLabel, useDueText } from "./planner";
+import { Avatar, STAGE_COLOR, fill, stepPerson, taskPeople, useDateLabel, useDueText } from "./planner";
 
 interface Props {
   taskId: string | null; // null = new task
@@ -49,7 +50,7 @@ export function Modal({ onClose, children, label }: { onClose: () => void; child
 
 export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreated }: Props) {
   const { t, lang } = useI18n();
-  const { tasks, shows, people, reload, patchTask } = useData();
+  const { tasks, shows, everyone, reload, patchTask } = useData();
   const dateLabel = useDateLabel();
   const dueText = useDueText();
   const task = taskId ? tasks.find((x) => x.id === taskId) : undefined;
@@ -65,6 +66,7 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
   const [busy, setBusy] = useState(false);
   const [newItem, setNewItem] = useState("");
   const [newLink, setNewLink] = useState("");
+  const [newPerson, setNewPerson] = useState("");
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
 
@@ -127,6 +129,16 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
     await run(() => act.updateChecklistItem(item.id, { done: !item.done }));
   }
 
+  async function assignStep(item: ChecklistItem, personId: string) {
+    if (!task) return;
+    const p = everyone.find((x) => x.id === personId);
+    const patch = { assignee_profile_id: p && !p.crew ? p.id : null, assignee_crew_id: p && p.crew ? p.id : null };
+    setItems((list) => list.map((i) => (i.id === item.id ? { ...i, ...patch } : i)));
+    await run(() => act.updateChecklistItem(item.id, patch));
+    // Whoever does a step is on the task too.
+    if (p && !isOn(p)) await togglePerson(p);
+  }
+
   async function addItem() {
     const text = newItem.trim();
     if (!text || !task) return;
@@ -184,14 +196,52 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
     await run(() => act.deleteLink(id));
   }
 
-  async function togglePerson(profileId: string) {
+  function isOn(p: Person) {
+    if (!task) return false;
+    return p.crew ? task.task_crew.some((c) => c.crew_id === p.id) : task.task_assignees.some((a) => a.profile_id === p.id);
+  }
+
+  async function togglePerson(p: Person) {
     if (!task) return;
-    const on = task.task_assignees.some((a) => a.profile_id === profileId);
-    patchTask(task.id, (x) => ({
-      ...x,
-      task_assignees: on ? x.task_assignees.filter((a) => a.profile_id !== profileId) : [...x.task_assignees, { profile_id: profileId }],
-    }));
-    await run(() => (on ? act.removeAssignee(task.id, profileId) : act.addAssignee(task.id, profileId)));
+    const on = isOn(p);
+    if (p.crew) {
+      patchTask(task.id, (x) => ({
+        ...x,
+        task_crew: on ? x.task_crew.filter((c) => c.crew_id !== p.id) : [...x.task_crew, { crew_id: p.id }],
+      }));
+      await run(() => (on ? act.removeCrewFromTask(task.id, p.id) : act.addCrewToTask(task.id, p.id)));
+    } else {
+      patchTask(task.id, (x) => ({
+        ...x,
+        task_assignees: on ? x.task_assignees.filter((a) => a.profile_id !== p.id) : [...x.task_assignees, { profile_id: p.id }],
+      }));
+      await run(() => (on ? act.removeAssignee(task.id, p.id) : act.addAssignee(task.id, p.id)));
+    }
+  }
+
+  async function addPerson() {
+    const name = newPerson.trim();
+    if (!task || !name) return;
+    setNewPerson("");
+    // A team member with that name: just put them on the task.
+    const known = everyone.find((p) => p.name.trim().toLowerCase() === name.toLowerCase());
+    if (known) {
+      if (!isOn(known)) await togglePerson(known);
+      return;
+    }
+    await run(async () => {
+      const c = await act.addCrew(name);
+      if (!task.task_crew.some((x) => x.crew_id === c.id)) await act.addCrewToTask(task.id, c.id);
+      await reload();
+    });
+  }
+
+  async function forgetCrew(p: Person) {
+    if (!confirm(fill(t("confirmForgetCrew"), { name: p.name }))) return;
+    await run(async () => {
+      await act.deleteCrew(p.id);
+      await reload();
+    });
   }
 
   async function onDelete() {
@@ -386,26 +436,51 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
               <div>
                 <div className="label">{t("people")}</div>
                 <div className="flex flex-wrap gap-1.5" data-testid="people">
-                  {people.map((p) => {
-                    const on = task.task_assignees.some((a) => a.profile_id === p.id);
-                    const name = p.full_name || p.email.split("@")[0];
+                  {everyone.map((p) => {
+                    const on = isOn(p);
                     if (ro && !on) return null;
                     return (
-                      <button
-                        key={p.id}
-                        className={`flex items-center gap-1.5 rounded-full border py-1 pe-3 ps-1 text-sm transition disabled:cursor-default ${on ? "border-glocal-cyan/70 bg-glocal-cyan/20" : "border-gray-900/10 bg-white/50 opacity-70 hover:opacity-100 dark:border-white/10 dark:bg-white/5"}`}
-                        aria-pressed={on}
-                        disabled={ro}
-                        onClick={() => togglePerson(p.id)}
-                        data-testid="person-toggle"
-                      >
-                        <Avatar person={p} size={24} />
-                        <span className="bidi" dir="auto">{name}</span>
-                      </button>
+                      <span key={p.id} className="flex items-center">
+                        <button
+                          className={`flex items-center gap-1.5 rounded-full border py-1 pe-3 ps-1 text-sm transition disabled:cursor-default ${on ? "border-glocal-cyan/70 bg-glocal-cyan/20" : "border-gray-900/10 bg-white/50 opacity-70 hover:opacity-100 dark:border-white/10 dark:bg-white/5"} ${p.crew ? "border-dashed" : ""}`}
+                          aria-pressed={on}
+                          disabled={ro}
+                          onClick={() => togglePerson(p)}
+                          title={p.crew ? t("noAccount") : undefined}
+                          data-testid={p.crew ? "crew-toggle" : "person-toggle"}
+                          data-name={p.name}
+                        >
+                          <Avatar person={p} size={24} />
+                          <span className="bidi" dir="auto">{p.name}</span>
+                        </button>
+                        {p.crew && !ro && !on && (
+                          <button
+                            className="ms-0.5 rounded-full p-1 text-gray-400 hover:text-red-600"
+                            onClick={() => forgetCrew(p)}
+                            aria-label={fill(t("forgetCrew"), { name: p.name })}
+                            title={fill(t("forgetCrew"), { name: p.name })}
+                            data-testid="crew-forget"
+                          >
+                            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                          </button>
+                        )}
+                      </span>
                     );
                   })}
-                  {ro && task.task_assignees.length === 0 && <span className="text-sm text-gray-500">{t("nobodyYet")}</span>}
+                  {ro && task.task_assignees.length + task.task_crew.length === 0 && <span className="text-sm text-gray-500">{t("nobodyYet")}</span>}
                 </div>
+                {!ro && (
+                  <form
+                    className="mt-2 flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      addPerson();
+                    }}
+                  >
+                    <input className="input" dir="auto" maxLength={80} placeholder={t("addPersonPlaceholder")} value={newPerson} onChange={(e) => setNewPerson(e.target.value)} data-testid="person-new" />
+                    <button className="btn-ghost shrink-0 border border-gray-900/10 dark:border-white/10" type="submit" disabled={!newPerson.trim()} data-testid="person-add">{t("addPerson")}</button>
+                  </form>
+                )}
               </div>
 
               {kind === "production" ? (
@@ -505,6 +580,7 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
                         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
                         data-testid="checklist-text"
                       />
+                      <StepPerson item={item} ro={ro} onPick={(id) => assignStep(item, id)} />
                       {!ro && (
                         <div className="flex shrink-0 items-center">
                           <button className="btn-ghost p-1" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t("moveUp")} title={t("moveUp")}>
@@ -604,5 +680,47 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
         </div>
       )}
     </Modal>
+  );
+}
+
+/** Who does this step: a small picker (team first, then people without an account). */
+function StepPerson({ item, ro, onPick }: { item: ChecklistItem; ro: boolean; onPick: (personId: string) => void }) {
+  const { t } = useI18n();
+  const { everyone, tasks } = useData();
+  const task = tasks.find((x) => x.id === item.task_id);
+  const who = stepPerson(item, everyone);
+  if (ro) {
+    return who ? (
+      <span className="flex shrink-0 items-center gap-1 text-xs text-gray-500" title={who.name} data-testid="step-person">
+        <Avatar person={who} size={20} />
+        <span className="bidi hidden max-w-24 truncate sm:inline" dir="auto">{who.name}</span>
+      </span>
+    ) : null;
+  }
+  // People already on the task come first.
+  const onTask = new Set(task ? taskPeople(task, everyone).map((p) => p.id) : []);
+  const ordered = [...everyone.filter((p) => onTask.has(p.id)), ...everyone.filter((p) => !onTask.has(p.id))];
+  return (
+    <label className="relative flex shrink-0 items-center" title={who ? who.name : t("stepWho")}>
+      {who ? (
+        <Avatar person={who} size={22} />
+      ) : (
+        <span className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-full border border-dashed border-gray-400 text-gray-400">
+          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg>
+        </span>
+      )}
+      <select
+        className="absolute inset-0 cursor-pointer opacity-0"
+        value={item.assignee_profile_id ?? item.assignee_crew_id ?? ""}
+        onChange={(e) => onPick(e.target.value)}
+        aria-label={`${t("stepWho")}: ${item.text}`}
+        data-testid="step-person-select"
+      >
+        <option value="">{t("stepNobody")}</option>
+        {ordered.map((p) => (
+          <option key={p.id} value={p.id}>{p.name}{p.crew ? ` (${t("noAccountShort")})` : ""}</option>
+        ))}
+      </select>
+    </label>
   );
 }

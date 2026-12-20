@@ -3,7 +3,7 @@ import { useI18n, type Key } from "../lib/i18n";
 import { useData } from "../lib/data";
 import { daysUntil, focusDate, initials, isDone, lane, nextStage, nextStep, stageItems } from "../lib/planner";
 import * as act from "../lib/actions";
-import type { Profile, Stage, Task } from "../lib/types";
+import type { ChecklistItem, Person, Stage, Task } from "../lib/types";
 import { STAGES } from "../lib/types";
 
 /** Fill {placeholders} in a translated string. */
@@ -104,25 +104,36 @@ export function StepBars({ task, stage }: { task: Task; stage?: Stage }) {
   );
 }
 
-export function Avatar({ person, size = 26 }: { person: Profile; size?: number }) {
-  const name = person.full_name || person.email.split("@")[0];
+export function Avatar({ person, size = 26 }: { person: Person; size?: number }) {
   // A stable colour per person.
   let h = 0;
   for (const c of person.id) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
     <span
-      title={name}
-      className="inline-flex shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ring-2 ring-white/80 dark:ring-[#170833]"
+      title={person.name}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ring-2 ring-white/80 dark:ring-[#170833] ${person.crew ? "outline-1 outline-dashed outline-offset-1 outline-gray-400" : ""}`}
       style={{ width: size, height: size, background: `hsl(${h} 45% 42%)` }}
     >
-      {initials(name)}
+      {initials(person.name)}
     </span>
   );
 }
 
+/** The person a step is assigned to, if any. */
+export function stepPerson(item: ChecklistItem, everyone: Person[]): Person | undefined {
+  const id = item.assignee_profile_id ?? item.assignee_crew_id;
+  return id ? everyone.find((p) => p.id === id) : undefined;
+}
+
+/** Everyone on a task: team members first, then crew. */
+export function taskPeople(task: Task, everyone: Person[]): Person[] {
+  const ids = new Set([...task.task_assignees.map((a) => a.profile_id), ...(task.task_crew ?? []).map((c) => c.crew_id)]);
+  return everyone.filter((p) => ids.has(p.id));
+}
+
 export function PeopleStack({ task, max = 3 }: { task: Task; max?: number }) {
-  const { people } = useData();
-  const list = task.task_assignees.map((a) => people.find((p) => p.id === a.profile_id)).filter(Boolean) as Profile[];
+  const { everyone } = useData();
+  const list = taskPeople(task, everyone);
   if (!list.length) return null;
   return (
     <span className="flex -space-x-1.5 rtl:space-x-reverse" data-testid="people-stack">
