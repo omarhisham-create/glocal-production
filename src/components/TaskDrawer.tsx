@@ -17,6 +17,7 @@ import {
 import * as act from "../lib/actions";
 import { BrandTag } from "../lib/ui";
 import { addDays, endOfWeek, linkKind, linkLabel, stageAfterStep, todayISO } from "../lib/planner";
+import TaskImages from "./TaskImages";
 import { Avatar, STAGE_COLOR, fill, stepPerson, taskPeople, useDateLabel, useDueText } from "./planner";
 
 interface Props {
@@ -673,9 +674,20 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
                           <span className="block h-full rounded-full transition-all" style={{ width: `${list.length ? (100 * done) / list.length : 0}%`, background: STAGE_COLOR[s] }} />
                         </span>
                         <div className="p-1.5">{renderSteps(list, s)}</div>
+                        <TaskImages task={task} stage={s} ro={ro} />
                       </section>
                     );
                   })}
+                  {(!ro || task.task_images.some((i) => i.stage === "published")) && (
+                    <section className={`card overflow-hidden p-0 ${task.stage === "published" ? "ring-2" : ""}`} style={task.stage === "published" ? ({ "--tw-ring-color": STAGE_COLOR.published } as React.CSSProperties) : undefined} data-testid="stage-section-published">
+                      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-2.5 pb-2">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STAGE_COLOR.published }} />
+                        <h3 className="text-sm font-semibold">{t("stage_published")}</h3>
+                        <span className="text-xs text-gray-500 dark:text-gray-400">{t("publishedPicturesHint")}</span>
+                      </header>
+                      <TaskImages task={task} stage="published" ro={ro} />
+                    </section>
+                  )}
                 </div>
               ) : (
                 <>
@@ -692,7 +704,10 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
                       {TASK_STATUSES.map((s) => <option key={s} value={s}>{t(`status_${s}`)}</option>)}
                     </select>
                   </div>
-                  <div className="card p-2">{renderSteps(allItems, null)}</div>
+                  <div className="card p-2">
+                    {renderSteps(allItems, null)}
+                    <TaskImages task={task} stage={null} ro={ro} />
+                  </div>
                 </>
               )}
 

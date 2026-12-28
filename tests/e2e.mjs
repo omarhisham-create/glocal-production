@@ -122,6 +122,22 @@ const goLine = async (page) => {
   await page.getByTestId("link-add").click();
   await settle(page, 700);
   ok((await page.getByTestId("links").innerText()).includes("Video"), "details: pasted link is added and labelled Video");
+  // Pictures per stage
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAAS0lEQVR4nO3PQQ3AIADAQMAyKhGBl4ngcVnSU9DOfe74s6UDXjWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgfRWwAmnB1FltAAAAAElFTkSuQmCC", "base64");
+  await sec("pre").getByTestId("image-input").setInputFiles({ name: "moodboard.png", mimeType: "image/png", buffer: png });
+  await sec("pre").getByTestId("image-thumb").first().waitFor({ timeout: 15000 });
+  ok((await sec("pre").getByTestId("image-thumb").count()) === 1 && (await sec("post").getByTestId("image-thumb").count()) === 0, "pictures: upload a picture to Pre-production");
+  await page.getByTestId("stage-section-published").getByTestId("image-input").setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: png });
+  await page.getByTestId("stage-section-published").getByTestId("image-thumb").first().waitFor({ timeout: 15000 });
+  ok(true, "pictures: upload a picture after publishing");
+  await sec("post").getByTestId("image-input").setInputFiles({ name: "photo.heic", mimeType: "image/heic", buffer: Buffer.from("not really an image") });
+  await sec("post").getByTestId("image-error").waitFor({ timeout: 10000 });
+  ok((await sec("post").getByTestId("image-error").innerText()).includes("photo.heic"), "pictures: unreadable file gives a clear message");
+  await sec("pre").getByTestId("image-thumb").first().click();
+  await page.getByTestId("lightbox").locator("img").waitFor();
+  await page.waitForFunction(() => document.querySelector('[data-testid="lightbox"] img')?.naturalWidth > 0, null, { timeout: 10000 });
+  ok(true, "pictures: opens full size");
+  await page.getByTestId("lightbox-close").click();
   await page.getByTestId("task-notes").fill("Tone: warm, family. نبرة دافئة");
   await page.getByTestId("task-title").click(); // blur notes -> save
   await settle(page, 700);
@@ -137,6 +153,11 @@ const goLine = async (page) => {
   await tile(page, osama).click();
   ok((await page.getByTestId("task-notes").inputValue()).includes("نبرة دافئة"), "details: notes saved");
   ok((await page.getByTestId("link-item").count()) === 1, "details: link saved");
+  ok((await page.getByTestId("stage-section-pre").getByTestId("image-thumb").count()) === 1, "pictures: saved after reload");
+  await page.getByTestId("stage-section-published").getByTestId("image-thumb").first().click();
+  await page.getByTestId("image-delete").click();
+  await settle(page, 1200);
+  ok((await page.getByTestId("stage-section-published").getByTestId("image-thumb").count()) === 0, "pictures: remove a picture");
   ok((await page.getByTestId("crew-toggle").filter({ hasText: "Ahmed (camera)" }).getAttribute("aria-pressed")) === "true", "details: person without an account saved on the task");
   ok((await page.getByTestId("stage-section-pre").getByTestId("step-person-select").first().inputValue()) !== "", "details: step person saved (Pre-production)");
   ok((await page.getByTestId("stage-section-post").getByTestId("step-person-select").first().locator("option:checked").innerText()).includes("Ahmed"), "details: step given to someone without an account");
@@ -308,6 +329,7 @@ const goLine = async (page) => {
   ok(await page.getByTestId("task-title").isDisabled(), "viewer: task fields are read-only");
   ok(await page.getByTestId("task-notes").isDisabled(), "viewer: notes are read-only");
   ok((await page.getByTestId("link-new").count()) === 0, "viewer: can't add links");
+  ok((await page.getByTestId("image-add").count()) === 0, "viewer: can't add pictures");
   ok((await page.getByTestId("person-new").count()) === 0 && (await page.getByTestId("step-person-select").count()) === 0, "viewer: can't add people or assign steps");
   ok((await page.getByTestId("delete-task").count()) === 0, "viewer: no delete button");
   await page.goto(BASE + "/team");

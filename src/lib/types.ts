@@ -17,6 +17,17 @@ export interface Profile {
   created_at: string;
 }
 
+export interface TaskImage {
+  id: string;
+  task_id: string;
+  stage: Stage | null;
+  path: string;
+  name: string | null;
+  width: number | null;
+  height: number | null;
+  created_at: string;
+}
+
 export interface TemplateStep {
   id: string;
   template_id: string;
@@ -101,6 +112,7 @@ export interface Task {
   task_links: TaskLink[];
   task_assignees: { profile_id: string }[];
   task_crew: { crew_id: string }[];
+  task_images: TaskImage[];
 }
 
 export const BRANDS: Brand[] = ["glocal", "glocal_sports", "glocal_plus", "general"];

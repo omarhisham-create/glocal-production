@@ -200,6 +200,37 @@ const adminId = (await admin.auth.getUser()).data.user.id;
   await editor.from("tasks").delete().eq("id", task.data.id);
 }
 
+// Pictures: team sees them, only Admins/Editors add or remove them
+{
+  const { data: t } = await admin.from("tasks").select("id").limit(1).single();
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAAS0lEQVR4nO3PQQ3AIADAQMAyKhGBl4ngcVnSU9DOfe74s6UDXjWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgfRWwAmnB1FltAAAAAElFTkSuQmCC", "base64");
+  const vPath = `${t.id}/${crypto.randomUUID()}.png`;
+  const vUp = await viewer.storage.from("task-images").upload(vPath, png, { contentType: "image/png" });
+  ok(!!vUp.error, "viewer cannot upload a picture");
+  const vRow = await viewer.from("task_images").insert({ task_id: t.id, stage: "pre", path: vPath }).select();
+  ok(!!vRow.error, "viewer cannot add a picture to a task");
+  const path = `${t.id}/${crypto.randomUUID()}.png`;
+  const eUp = await editor.storage.from("task-images").upload(path, png, { contentType: "image/png" });
+  ok(!eUp.error, "editor can upload a picture");
+  const wrong = await editor.from("task_images").insert({ task_id: t.id, stage: "pre", path: `${crypto.randomUUID()}/${crypto.randomUUID()}.png` }).select();
+  ok(!!wrong.error, "a picture's file must sit under its own task");
+  const eRow = await editor.from("task_images").insert({ task_id: t.id, stage: "pre", path }).select().single();
+  ok(!eRow.error, "editor can add a picture to a task");
+  const exe = await editor.storage.from("task-images").upload(`${t.id}/${crypto.randomUUID()}.png`, Buffer.from("<script>"), { contentType: "text/html" });
+  ok(!!exe.error, "only image files can be uploaded");
+  const vRead = await viewer.from("task_images").select("path").eq("id", eRow.data.id).single();
+  const vUrl = await viewer.storage.from("task-images").createSignedUrl(path, 60);
+  ok(!vRead.error && !vUrl.error && !!vUrl.data?.signedUrl, "viewer can see pictures");
+  const aUrl = await anon.storage.from("task-images").createSignedUrl(path, 60);
+  const aRow = await anon.from("task_images").select("id");
+  ok(!!aUrl.error && (aRow.error || aRow.data.length === 0), "logged-out user cannot see pictures");
+  const vDel = await viewer.from("task_images").delete().eq("id", eRow.data.id).select();
+  ok(vDel.data?.length === 0 || vDel.error, "viewer cannot remove a picture");
+  await editor.from("task_images").delete().eq("id", eRow.data.id);
+  const eRm = await editor.storage.from("task-images").remove([path]);
+  ok(!eRm.error && eRm.data.length === 1, "editor can remove a picture file");
+}
+
 // Admin user management
 {
   const email = `temp${Date.now()}@test.local`;

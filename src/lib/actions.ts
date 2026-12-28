@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import type { Brand, Crew, ShowFormat, TaskTemplate, TemplateStep, Priority, Stage, TaskKind, TaskStatus } from "./types";
+import type { Brand, Crew, Stage as StageT, TaskImage, ShowFormat, TaskTemplate, TemplateStep, Priority, Stage, TaskKind, TaskStatus } from "./types";
 
 // Thin wrappers around database writes. Permissions are enforced by the database;
 // these just surface errors.
@@ -33,6 +33,10 @@ export async function createTask(v: TaskPatch & { title: string; brand: Brand })
 }
 
 export async function deleteTask(id: string) {
+  // Remove the task's pictures from storage first (the rows go with the task).
+  const imgs = await supabase.from("task_images").select("path").eq("task_id", id);
+  const paths = (imgs.data ?? []).map((r) => r.path as string);
+  if (paths.length) await supabase.storage.from(IMAGE_BUCKET).remove(paths);
   check(await supabase.from("tasks").delete().eq("id", id));
 }
 
@@ -127,4 +131,84 @@ export async function updateTemplateStep(id: string, patch: Partial<Pick<Templat
 
 export async function deleteTemplateStep(id: string) {
   check(await supabase.from("template_steps").delete().eq("id", id));
+}
+
+// ---------- Pictures ----------
+
+export const IMAGE_BUCKET = "task-images";
+const MAX_SIDE = 2000;
+const MAX_BYTES = 5 * 1024 * 1024;
+
+/** Thrown when the browser can't read a picture (for example HEIC on Windows). */
+export class UnreadableImageError extends Error {}
+export class ImageTooBigError extends Error {}
+
+/** Shrink a photo so the free storage lasts: longest side 2000px, JPEG. GIFs stay as they are. */
+async function prepareImage(file: File): Promise<{ blob: Blob; ext: string; width: number | null; height: number | null }> {
+  if (file.type === "image/gif") {
+    if (file.size > MAX_BYTES) throw new ImageTooBigError(file.name);
+    return { blob: file, ext: "gif", width: null, height: null };
+  }
+  let bmp: ImageBitmap;
+  try {
+    bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    throw new UnreadableImageError(file.name);
+  }
+  const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * scale);
+  const h = Math.round(bmp.height * scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#ffffff"; // transparent PNGs get a white background
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(bmp, 0, 0, w, h);
+  bmp.close();
+  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.85));
+  if (!blob) throw new UnreadableImageError(file.name);
+  if (blob.size > MAX_BYTES) throw new ImageTooBigError(file.name);
+  return { blob, ext: "jpg", width: w, height: h };
+}
+
+export async function uploadTaskImage(task_id: string, stage: StageT | null, file: File) {
+  const { blob, ext, width, height } = await prepareImage(file);
+  const path = `${task_id}/${crypto.randomUUID()}.${ext}`;
+  const up = await supabase.storage.from(IMAGE_BUCKET).upload(path, blob, { contentType: ext === "gif" ? "image/gif" : "image/jpeg", upsert: false });
+  if (up.error) throw new Error(up.error.message);
+  const name = file.name.slice(0, 200) || null;
+  const r = await supabase.from("task_images").insert({ task_id, stage, path, name, width, height });
+  if (r.error) {
+    await supabase.storage.from(IMAGE_BUCKET).remove([path]);
+    throw new Error(r.error.message);
+  }
+}
+
+export async function deleteTaskImage(img: TaskImage) {
+  check(await supabase.from("task_images").delete().eq("id", img.id));
+  await supabase.storage.from(IMAGE_BUCKET).remove([img.path]);
+}
+
+// Signed links to private pictures, kept for 50 minutes (they last an hour).
+const urlCache = new Map<string, { url: string; until: number }>();
+export async function imageUrls(paths: string[]): Promise<Record<string, string>> {
+  const now = Date.now();
+  const out: Record<string, string> = {};
+  const missing: string[] = [];
+  for (const p of paths) {
+    const c = urlCache.get(p);
+    if (c && c.until > now) out[p] = c.url;
+    else missing.push(p);
+  }
+  if (missing.length) {
+    const r = await supabase.storage.from(IMAGE_BUCKET).createSignedUrls(missing, 3600);
+    for (const x of r.data ?? []) {
+      if (x.signedUrl && x.path) {
+        urlCache.set(x.path, { url: x.signedUrl, until: now + 50 * 60 * 1000 });
+        out[x.path] = x.signedUrl;
+      }
+    }
+  }
+  return out;
 }
