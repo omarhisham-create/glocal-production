@@ -13,7 +13,9 @@ export default function ShowForm({ show, defaultBrand, onClose, onSaved }: { sho
   const [format, setFormat] = useState<ShowFormat>(show?.format ?? "short");
   const [status, setStatus] = useState<ShowStatus>(show?.status ?? "idea");
   const [description, setDescription] = useState(show?.description ?? "");
-  const [ongoing, setOngoing] = useState(show?.ongoing ?? false);
+  type Kind = "ongoing" | "limited" | "one";
+  const [kind, setKind] = useState<Kind>(show?.limited ? "limited" : show?.ongoing ? "ongoing" : "one");
+  const [planned, setPlanned] = useState(show?.planned_episodes ? String(show.planned_episodes) : "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -22,7 +24,7 @@ export default function ShowForm({ show, defaultBrand, onClose, onSaved }: { sho
     if (!name.trim()) return;
     setBusy(true);
     setError(null);
-    const values = { name: name.trim(), brand, format, status, description: description.trim() || null, ongoing };
+    const values = { name: name.trim(), brand, format, status, description: description.trim() || null, ongoing: kind !== "one", limited: kind === "limited", planned_episodes: kind === "limited" && Number(planned) > 0 ? Math.min(200, Math.round(Number(planned))) : null };
     const r = show
       ? await supabase.from("shows").update(values).eq("id", show.id).select("id").single()
       : await supabase.from("shows").insert(values).select("id").single();
@@ -62,15 +64,21 @@ export default function ShowForm({ show, defaultBrand, onClose, onSaved }: { sho
           </div>
           <fieldset>
             <legend className="label">{t("programKind")}</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {[true, false].map((v) => (
-                <label key={String(v)} className={`cursor-pointer rounded-xl p-3 text-sm ring-1 ${ongoing === v ? "bg-glocal-cyan/15 ring-glocal-cyan" : "ring-gray-900/10 dark:ring-white/15"}`}>
-                  <input type="radio" name="show-kind" className="sr-only" checked={ongoing === v} onChange={() => setOngoing(v)} data-testid={v ? "show-ongoing" : "show-onetime"} />
-                  <b className="block">{t(v ? "programOngoing" : "programOneTime")}</b>
-                  <span className="text-gray-500 dark:text-gray-400">{t(v ? "programOngoingHint" : "programOneTimeHint")}</span>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {(["ongoing", "limited", "one"] as const).map((v) => (
+                <label key={v} className={`cursor-pointer rounded-xl p-3 text-sm ring-1 ${kind === v ? "bg-glocal-cyan/15 ring-glocal-cyan" : "ring-gray-900/10 dark:ring-white/15"}`}>
+                  <input type="radio" name="show-kind" className="sr-only" checked={kind === v} onChange={() => setKind(v)} data-testid={v === "ongoing" ? "show-ongoing" : v === "limited" ? "show-limited" : "show-onetime"} />
+                  <b className="block">{t(v === "ongoing" ? "programOngoing" : v === "limited" ? "programLimited" : "programOneTime")}</b>
+                  <span className="text-gray-500 dark:text-gray-400">{t(v === "ongoing" ? "programOngoingHint" : v === "limited" ? "programLimitedHint" : "programOneTimeHint")}</span>
                 </label>
               ))}
             </div>
+            {kind === "limited" && (
+              <div className="mt-2">
+                <label className="label" htmlFor="show-planned">{t("plannedEpisodes")} <span className="font-normal">({t("optional")})</span></label>
+                <input id="show-planned" type="number" min={1} max={200} className="input w-32" value={planned} onChange={(e) => setPlanned(e.target.value)} placeholder="8" />
+              </div>
+            )}
           </fieldset>
           <div>
             <label className="label" htmlFor="show-status">{t("status")}</label>

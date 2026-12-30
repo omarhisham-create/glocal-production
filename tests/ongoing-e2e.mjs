@@ -73,7 +73,24 @@ await p.getByTestId("episodes-save").click();
 await p.getByTestId("show-task").filter({ hasText: "Episode 3" }).waitFor();
 ok((await p.getByTestId("show-task").filter({ hasText: "Episode 3" }).innerText()).includes("21"), "Weekly: episode 3 is shot two weeks after episode 1");
 
+// A limited series: Osama Munir in Ramadan, 8 episodes
+await p.goto(`${BASE}/shows/${process.env.OM_SHOW}`);
+await p.getByTestId("edit-show").click();
+ok(await p.getByTestId("show-limited").isChecked(), "Osama Munir is a limited series");
+await p.locator("#show-planned").fill("8");
+await p.getByTestId("save-show").click();
+await p.getByTestId("series-count").getByText(/of 8/).waitFor();
+ok((await p.getByTestId("series-count").innerText()).includes("of 8"), "Program page counts episodes out of 8");
+ok((await p.getByTestId("setup-card").count()) === 1, "Limited series has a setup card");
+await p.getByTestId("add-episodes").click();
+const left = await p.locator("#ep-count").inputValue();
+ok(Number(left) === 8 - (await p.getByTestId("show-task").filter({ hasText: /Episode \d/ }).count()), "Add episodes suggests the episodes still missing");
+await p.getByTestId("episodes-save").click();
+await p.waitForTimeout(1500);
+ok((await p.getByTestId("add-episodes").count()) === 0, "With all 8 added, no more Add episodes button");
+
 // The program form says ongoing
+await p.goto(`${BASE}/shows/${process.env.BC_SHOW}`);
 await p.getByTestId("edit-show").click();
 ok(await p.getByTestId("show-ongoing").isChecked(), "Program form: Ongoing is chosen");
 
