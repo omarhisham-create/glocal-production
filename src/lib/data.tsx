@@ -54,7 +54,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       supabase
         .from("tasks")
         .select(
-          "*, checklist_items(id, task_id, text, done, position, stage, assignee_profile_id, assignee_crew_id, due_date, days_before_due, needs_approval, approval, approval_note, note), task_links(id, task_id, url, title, position), task_assignees(profile_id), task_crew(crew_id), task_images(id, task_id, stage, item_id, path, name, width, height, created_at), task_files(id, task_id, item_id, stage, path, name, size, mime, created_at), stage_people(id, task_id, stage, profile_id, crew_id)",
+          "*, checklist_items(id, task_id, text, done, position, stage, assignee_profile_id, assignee_crew_id, due_date, days_before_due, needs_approval, approval, approval_note, note, step_people(id, profile_id, crew_id)), task_links(id, task_id, url, title, position), task_assignees(profile_id), task_crew(crew_id), task_images(id, task_id, stage, item_id, path, name, width, height, created_at), task_files(id, task_id, item_id, stage, path, name, size, mime, created_at), stage_people(id, task_id, stage, profile_id, crew_id)",
         )
         .order("created_at"),
       supabase.from("profiles").select("*").order("created_at"),
@@ -109,6 +109,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "task_images" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "task_files" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "stage_people" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "step_people" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "task_templates" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "template_steps" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "video_requests" }, schedule)

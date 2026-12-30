@@ -7,7 +7,7 @@ import * as act from "../lib/actions";
 import { BRANDS, PRIORITIES, STAGES, WORK_STAGES, type Brand, type ChecklistItem, type Person, type Stage, type Task } from "../lib/types";
 import { Spinner } from "../lib/ui";
 import { linkKind, linkLabel, stageAfterStep } from "../lib/planner";
-import { Avatar, STAGE_COLOR, fill, stepPerson, useDateLabel, useDueText } from "../components/planner";
+import { Avatar, STAGE_COLOR, fill, stepPeople, useDateLabel, useDueText } from "../components/planner";
 import { StepApproval } from "../components/TaskDrawer";
 import TaskImages from "../components/TaskImages";
 import { Burst } from "../components/Burst";
@@ -109,24 +109,28 @@ export default function VideoPage() {
     if (p.crew ? T.task_crew.some((c) => c.crew_id === p.id) : T.task_assignees.some((a) => a.profile_id === p.id)) return;
     await (p.crew ? act.addCrewToTask(T.id, p.id) : act.addAssignee(T.id, p.id));
   }
+  // Add someone to a step (a step can have several people).
   async function assign(item: ChecklistItem, value: string, newName?: string) {
     await run(async () => {
       const p = await personFor(value, newName);
-      const patch = { assignee_profile_id: p && !p.crew ? p.id : null, assignee_crew_id: p && p.crew ? p.id : null };
-      setItems((l) => l.map((i) => (i.id === item.id ? { ...i, ...patch } : i)));
-      await act.updateChecklistItem(item.id, patch);
+      if (!p || (item.step_people ?? []).some((x) => (x.profile_id ?? x.crew_id) === p.id)) return;
+      await act.addStepPerson(T.id, item.id, p);
       await putOnTask(p);
-      if (newName) await reload();
+      await reload();
+    });
+  }
+  async function unassign(rowId: string) {
+    await run(async () => {
+      await act.removeStepPerson(rowId);
+      await reload();
     });
   }
   async function addStep(text: string, who: string, whoNew: string, date: string) {
     const position = T.checklist_items.length ? Math.max(...T.checklist_items.map((i) => i.position)) + 1 : 0;
     await run(async () => {
       const p = who || whoNew ? await personFor(who, whoNew || undefined) : undefined;
-      await act.addChecklistItem(T.id, text, position, staged ? "pre" : null, {
-        ...(p ? { assignee_profile_id: p.crew ? null : p.id, assignee_crew_id: p.crew ? p.id : null } : {}),
-        ...(date ? { due_date: date } : {}),
-      });
+      const newId = await act.addChecklistItem(T.id, text, position, staged ? "pre" : null, date ? { due_date: date } : {});
+      if (p) await act.addStepPerson(T.id, newId, p);
       await putOnTask(p);
       // A new open step in an earlier stage means that stage isn't finished after all.
       if (shown && staged && STAGES.indexOf(shown) < STAGES.indexOf(T.stage)) await act.updateTask(T.id, { stage: shown });
@@ -256,7 +260,7 @@ export default function VideoPage() {
           <ul className="space-y-1.5" data-testid="checklist">
             {steps.length === 0 && shown !== "published" && <li className="rounded-xl border border-dashed border-gray-400/50 px-3 py-3 text-sm text-gray-500">{ro ? t("noStepsYet") : t("noStepsAddOne")}</li>}
             {steps.map((item) => {
-              const who = stepPerson(item, everyone);
+              const who = stepPeople(item, everyone);
               const d = item.due_date ? dueText(item.due_date) : null;
               const late = d && !item.done && d.tone === "late";
               const nFiles = T.task_images.filter((x) => x.item_id === item.id).length + (T.task_files ?? []).filter((x) => x.item_id === item.id).length;
@@ -267,8 +271,12 @@ export default function VideoPage() {
                   <button type="button" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-start" onClick={() => openStep(item)} data-testid="step-open">
                     <span className={`bidi min-w-0 flex-1 basis-40 font-medium ${item.done ? "text-gray-400 line-through" : ""}`} dir="auto" data-testid="checklist-text">{item.text}</span>
                     <span className="flex items-center gap-1.5 text-sm" data-testid="step-who">
-                      {who ? <Avatar person={who} size={22} /> : <span className="inline-block h-[22px] w-[22px] rounded-full border border-dashed border-gray-400" />}
-                      <span className={`bidi max-w-28 truncate ${who ? "" : "text-gray-400"}`} dir="auto">{who ? who.name : t("nobodyYet")}</span>
+                      {who.length ? (
+                        <span className="flex -space-x-1.5 rtl:space-x-reverse">{who.slice(0, 3).map((p) => <Avatar key={p.id} person={p} size={22} />)}</span>
+                      ) : (
+                        <span className="inline-block h-[22px] w-[22px] rounded-full border border-dashed border-gray-400" />
+                      )}
+                      <span className={`bidi max-w-40 truncate ${who.length ? "" : "text-gray-400"}`} dir="auto">{who.length ? who.map((p) => p.name).join(", ") : t("nobodyYet")}</span>
                     </span>
                     <span className={`w-24 shrink-0 text-end text-sm font-semibold ${late ? "text-red-600 dark:text-red-400" : item.due_date ? "" : "font-normal text-gray-400"}`} data-testid="step-due">
                       {item.due_date ? dateLabel(item.due_date) : t("noDate")}
@@ -316,6 +324,7 @@ export default function VideoPage() {
               onClose={() => setStepId(null)}
               onPatch={(p) => patchStep(step, p)}
               onAssign={(v, n) => assign(step, v, n)}
+              onUnassign={unassign}
               onMove={(d) => move(step, d)}
               onDelete={() => removeStep(step)}
               onDecided={reload}
@@ -428,6 +437,7 @@ function StepPanel({
   onClose,
   onPatch,
   onAssign,
+  onUnassign,
   onMove,
   onDelete,
   onDecided,
@@ -440,6 +450,7 @@ function StepPanel({
   onClose: () => void;
   onPatch: (p: Parameters<typeof act.updateChecklistItem>[1]) => Promise<void>;
   onAssign: (v: string, newName?: string) => Promise<void>;
+  onUnassign: (rowId: string) => Promise<void>;
   onMove: (d: -1 | 1) => void;
   onDelete: () => void;
   onDecided: () => void;
@@ -451,7 +462,7 @@ function StepPanel({
   const [text, setText] = useState(item.text);
   const [note, setNote] = useState(item.note ?? "");
   useEffect(() => setNote(item.note ?? ""), [item.note]);
-  const who = stepPerson(item, everyone);
+  const who = stepPeople(item, everyone);
   const d = item.due_date ? dueText(item.due_date) : null;
   return (
     <section className="card p-4" data-testid="step-panel">
@@ -483,11 +494,20 @@ function StepPanel({
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="step-who">{t("stepWho")}</label>
-          {ro ? (
-            <div className="flex items-center gap-1.5 text-sm">{who ? <><Avatar person={who} size={22} /><span className="bidi" dir="auto">{who.name}</span></> : <span className="text-gray-400">{t("nobodyYet")}</span>}</div>
-          ) : (
-            <PersonSelect id="step-who" value={item.assignee_profile_id ?? item.assignee_crew_id ?? ""} onPick={onAssign} />
-          )}
+          <ul className="mb-1.5 flex flex-wrap gap-1.5" data-testid="step-people">
+            {who.map((p) => {
+              const row = (item.step_people ?? []).find((r) => (r.profile_id ?? r.crew_id) === p.id);
+              return (
+                <li key={p.id} className="flex items-center gap-1 rounded-full bg-glocal-cyan/15 py-0.5 pe-2 ps-0.5 text-sm ring-1 ring-glocal-cyan/40">
+                  <Avatar person={p} size={22} />
+                  <span className="bidi" dir="auto">{p.name}</span>
+                  {!ro && row && <button className="ms-0.5 text-gray-400 hover:text-red-600" onClick={() => onUnassign(row.id)} aria-label={`${t("delete")}: ${p.name}`} data-testid="step-person-remove">✕</button>}
+                </li>
+              );
+            })}
+            {who.length === 0 && <li className="text-sm text-gray-400">{t("nobodyYet")}</li>}
+          </ul>
+          {!ro && <PersonSelect key={who.length} id="step-who" value="" onPick={onAssign} placeholder={`+ ${t("addSomeone")}`} />}
         </div>
         <div>
           <label className="label" htmlFor="step-due">{t("stepDue")}</label>

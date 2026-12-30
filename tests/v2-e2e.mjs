@@ -78,6 +78,11 @@ const title = `Derby recap ${Date.now() % 100000}`;
   await panel.waitFor();
   await panel.getByTestId("step-note").fill("Shoot the parking lot and the entrance. Bring the small light.");
   await panel.getByTestId("step-note").blur();
+  // More than one person on the step
+  await panel.locator("#step-who").selectOption({ label: "Shahenda" });
+  await panel.getByTestId("step-people").getByText("Shahenda").waitFor();
+  ok((await panel.getByTestId("step-people").innerText()).includes("Karim"), "A step can have two people (Karim and Shahenda)");
+  ok((await row.getByTestId("step-who").innerText()).includes("Shahenda"), "The step row lists both people");
   await panel.getByTestId("image-input").setInputFiles({ name: "location-brief.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 brief") });
   await panel.getByTestId("file-item").filter({ hasText: "location-brief.pdf" }).waitFor();
   ok(true, "A PDF is uploaded to the step");
