@@ -47,7 +47,8 @@ export async function addChecklistItem(
   stage: Stage | null = null,
   extra: Partial<{ assignee_profile_id: string | null; assignee_crew_id: string | null; due_date: string | null }> = {},
 ) {
-  check(await supabase.from("checklist_items").insert({ task_id, text, position, stage, ...extra }));
+  const r = check(await supabase.from("checklist_items").insert({ task_id, text, position, stage, ...extra }).select("id").single());
+  return (r.data as { id: string }).id;
 }
 
 export async function updateChecklistItem(id: string, patch: Partial<{ text: string; done: boolean; position: number; assignee_profile_id: string | null; assignee_crew_id: string | null; due_date: string | null; days_before_due: number | null; needs_approval: boolean; note: string }>) {
@@ -217,6 +218,16 @@ export async function imageUrls(paths: string[]): Promise<Record<string, string>
     }
   }
   return out;
+}
+
+// ---------- People on a step (one or more) ----------
+
+export async function addStepPerson(task_id: string, item_id: string, person: { id: string; crew: boolean }) {
+  check(await supabase.from("step_people").insert({ task_id, item_id, profile_id: person.crew ? null : person.id, crew_id: person.crew ? person.id : null }));
+}
+
+export async function removeStepPerson(id: string) {
+  check(await supabase.from("step_people").delete().eq("id", id));
 }
 
 // ---------- People on Shooting / Post-production ----------

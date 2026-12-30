@@ -119,10 +119,15 @@ export function Avatar({ person, size = 26 }: { person: Person; size?: number })
   );
 }
 
-/** The person a step is assigned to, if any. */
+/** Everyone on a step. */
+export function stepPeople(item: ChecklistItem, everyone: Person[]): Person[] {
+  const ids = new Set((item.step_people ?? []).map((s) => s.profile_id ?? s.crew_id));
+  return everyone.filter((p) => ids.has(p.id));
+}
+
+/** The first person on a step, if any. */
 export function stepPerson(item: ChecklistItem, everyone: Person[]): Person | undefined {
-  const id = item.assignee_profile_id ?? item.assignee_crew_id;
-  return id ? everyone.find((p) => p.id === id) : undefined;
+  return stepPeople(item, everyone)[0];
 }
 
 /** Everyone on a task: team members first, then crew. */

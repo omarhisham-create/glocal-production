@@ -33,8 +33,8 @@ export function workItems(tasks: Task[], everyone: Person[]): WorkItem[] {
   for (const task of tasks) {
     const at = STAGES.indexOf(task.stage);
     for (const item of task.checklist_items) {
-      const id = item.assignee_profile_id ?? item.assignee_crew_id;
-      out.push({ key: `s-${item.id}`, kind: "step", task, item, people: everyone.filter((p) => p.id === id), date: item.due_date, done: item.done });
+      const ids = new Set((item.step_people ?? []).map((s) => s.profile_id ?? s.crew_id));
+      out.push({ key: `s-${item.id}`, kind: "step", task, item, people: everyone.filter((p) => ids.has(p.id)), date: item.due_date, done: item.done });
     }
     if (task.kind !== "production") continue;
     const shoot = stagePeople(task, "production", everyone);
@@ -53,6 +53,6 @@ export function nowLine(task: Task, everyone: Person[]): { text: string | null; 
   const list = task.kind === "production" ? task.checklist_items.filter((i) => (i.stage ?? "pre") === "pre") : task.checklist_items;
   const next = list.find((i) => !i.done);
   if (!next) return { text: null, kind: null, people: [], date: null };
-  const id = next.assignee_profile_id ?? next.assignee_crew_id;
-  return { text: next.text, kind: "step", people: everyone.filter((p) => p.id === id), date: next.due_date };
+  const ids = new Set((next.step_people ?? []).map((s) => s.profile_id ?? s.crew_id));
+  return { text: next.text, kind: "step", people: everyone.filter((p) => ids.has(p.id)), date: next.due_date };
 }

@@ -127,6 +127,8 @@ export interface ChecklistItem {
   approval_note: string | null;
   /** Details for this step: what, where, how. */
   note: string;
+  /** Everyone on this step (one or more). */
+  step_people: { id: string; profile_id: string | null; crew_id: string | null }[];
 }
 
 export interface TaskFile {
