@@ -20,6 +20,8 @@ export default function Requests() {
   const dateLabel = useDateLabel();
   const [error, setError] = useState<string | null>(null);
   const [party, setParty] = useState(0);
+  // The last yes / not now, so it can be undone right away.
+  const [last, setLast] = useState<{ id: string; title: string; kind: "yes" | "later" } | null>(null);
   const [openId, setDrawer] = useState<string | undefined>(undefined);
   const goTo = useNavigate();
   // A video opens on its own page; the drawer is only for making a new one.
@@ -69,12 +71,13 @@ export default function Requests() {
         </div>
         {actions && canEdit && (
           <div className="flex gap-2">
-            {r.status === "waiting" && <button className="btn-ghost" onClick={() => run(() => act.notNowRequest(r.id))} data-testid="request-not-now">{t("notNow")}</button>}
+            {r.status === "waiting" && <button className="btn-ghost" onClick={() => run(async () => { await act.notNowRequest(r.id); setLast({ id: r.id, title: r.title, kind: "later" }); })} data-testid="request-not-now">{t("notNow")}</button>}
             <button className="btn-primary" onClick={() => run(async () => {
               const taskId = await act.acceptRequest(r.id);
               // Start it with the steps for its format (Long or Short), counted back from the publish day.
               const tpl = templates.find((x) => x.format === r.format);
               if (tpl) await act.applyTemplate(taskId, tpl, r.publish_date);
+              setLast({ id: r.id, title: r.title, kind: "yes" });
             }, true)} data-testid="request-yes">{t("yesAddToPlan")}</button>
           </div>
         )}
@@ -90,6 +93,13 @@ export default function Requests() {
         <h1 className="text-3xl font-extrabold" data-testid="requests-title">{waiting.length ? fill(t("requestsWaiting"), { n: waiting.length }) : t("requestsNone")}</h1>
         <p className="text-sm text-gray-500">{t("requestsRule")}</p>
         {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</div>}
+        {last && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-plus-teal/15 px-4 py-3 text-sm ring-1 ring-plus-teal/40" role="status" data-testid="request-undo-bar">
+            <span className="bidi min-w-0 flex-1" dir="auto">{fill(t(last.kind === "yes" ? "undoAdded" : "undoLater"), { title: last.title })}</span>
+            <button className="btn-ghost border border-gray-900/10 py-1 dark:border-white/15" onClick={() => run(async () => { await act.undoRequest(last.id); setLast(null); })} data-testid="request-undo">{t("undo")}</button>
+            <button className="btn-ghost px-2 py-1" onClick={() => setLast(null)} aria-label={t("close")}>✕</button>
+          </div>
+        )}
         <ul className="space-y-2">{waiting.map((r) => <Card key={r.id} r={r} actions />)}</ul>
         {later.length > 0 && (
           <>

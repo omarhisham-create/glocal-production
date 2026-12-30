@@ -437,6 +437,9 @@ const en = {
   videoNotFound: "This video doesn't exist any more.",
   videosInProgram: "Videos",
   withAccount: "Has an account",
+  undo: "Undo",
+  undoAdded: "“{title}” is in the plan.",
+  undoLater: "“{title}” comes back in a week.",
 };
 
 export type Dict = typeof en;
@@ -870,6 +873,9 @@ const ar: Dict = {
   videoNotFound: "هذا الفيديو لم يعد موجودًا.",
   videosInProgram: "الفيديوهات",
   withAccount: "له حساب",
+  undo: "تراجع",
+  undoAdded: "«{title}» دخل الخطة.",
+  undoLater: "«{title}» هيرجع بعد أسبوع.",
 };
 
 export const dictionaries: Record<Lang, Dict> = { en, ar };

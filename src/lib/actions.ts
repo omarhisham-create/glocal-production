@@ -294,6 +294,11 @@ export async function acceptRequest(id: string): Promise<string> {
   return r.data as string;
 }
 
+export async function undoRequest(id: string) {
+  const r = await supabase.rpc("undo_request", { req: id });
+  if (r.error) throw new Error(r.error.message);
+}
+
 export async function notNowRequest(id: string) {
   check(await supabase.rpc("not_now_request", { req: id }));
 }

@@ -45,6 +45,11 @@ const title = `Derby recap ${Date.now() % 100000}`;
   const card = p.getByTestId("request-card").filter({ hasText: title });
   await card.waitFor();
   ok((await card.getByText("Script").count()) === 1, "The script is attached to the request");
+  // Yes, then Undo puts it back; then yes for real
+  await card.getByTestId("request-yes").click();
+  await p.getByTestId("request-undo").click();
+  await card.waitFor();
+  ok((await p.getByTestId("request-card").filter({ hasText: title }).count()) === 1, "Undo after Yes puts the request back");
   await card.getByTestId("request-yes").click();
   await p.getByText("Recently added to the plan").waitFor();
   await p.getByRole("link", { name: "Network" }).first().click();
