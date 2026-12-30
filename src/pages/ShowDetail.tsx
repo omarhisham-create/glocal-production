@@ -48,6 +48,9 @@ export default function ShowDetail() {
   }
   const all = tasks.filter((x) => x.show_id === show.id && !x.is_setup);
   const setup = tasks.find((x) => x.show_id === show.id && x.is_setup);
+  // Episodes of a series: videos with no Pre-production steps of their own.
+  const eps = all.filter((x) => !x.checklist_items.some((i) => (i.stage ?? "pre") === "pre"));
+  const epsDone = eps.filter(isDone);
   const rank = (x: Task) => (x.kind === "production" ? STAGES.indexOf(x.stage) : 4);
   const open = all.filter((x) => !isDone(x)).sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999") || rank(a) - rank(b));
   const done = all.filter(isDone).sort((a, b) => (b.due_date ?? "").localeCompare(a.due_date ?? ""));
@@ -85,6 +88,15 @@ export default function ShowDetail() {
           )}
         </div>
         {show.description && <p className="bidi mt-2 text-sm opacity-90" dir="auto">{show.description}</p>}
+        {show.limited && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm" data-testid="series-count">
+            <span className="rounded-full bg-white/20 px-3 py-1 font-semibold">{t("programLimited")}</span>
+            {show.planned_episodes ? (
+              <span>{fill(t("seriesProgress"), { made: eps.length, n: show.planned_episodes, done: epsDone.length })}</span>
+            ) : null}
+            {show.planned_episodes && epsDone.length >= show.planned_episodes && <span className="rounded-full bg-plus-teal px-3 py-1 font-bold text-gray-950" data-testid="series-finished">✓ {t("seriesFinished")}</span>}
+          </div>
+        )}
         <p className="mt-3 text-sm opacity-85">{fill(t("programCounts"), { open: open.length, done: done.length })}</p>
       </header>
 
@@ -96,11 +108,11 @@ export default function ShowDetail() {
         {canEdit && !show.ongoing && (
           <button className="btn-primary ms-auto" onClick={() => setCreating(true)} data-testid="new-video"><span aria-hidden>+</span> {t("newVideo")}</button>
         )}
-        {canEdit && show.ongoing && !adding && (
+        {canEdit && show.ongoing && !adding && !(show.limited && show.planned_episodes && eps.length >= show.planned_episodes) && (
           <button className="btn-primary ms-auto" onClick={() => setAdding(true)} data-testid="add-episodes"><span aria-hidden>+</span> {t("addEpisodes")}</button>
         )}
       </div>
-      {adding && <AddEpisodes show={show} episodes={all} onDone={() => setAdding(false)} onError={setError} />}
+      {adding && <AddEpisodes show={show} episodes={all} made={eps.length} onDone={() => setAdding(false)} onError={setError} />}
 
       {open.length === 0 ? (
         <div className="card border-dashed p-5 text-sm text-gray-500">{canEdit ? t("noVideosAddOne") : t("noVideosYet")}</div>
@@ -260,13 +272,14 @@ function SetupCard({ show, setup, canEdit, onError }: { show: Show; setup: Task 
 }
 
 /** Add a batch of episodes at once: one shoot day for all, post dates spread out, the same people on each. */
-function AddEpisodes({ show, episodes, onDone, onError }: { show: Show; episodes: Task[]; onDone: () => void; onError: (m: string) => void }) {
+function AddEpisodes({ show, episodes, made, onDone, onError }: { show: Show; episodes: Task[]; made: number; onDone: () => void; onError: (m: string) => void }) {
   const { t } = useI18n();
   const { everyone, reload } = useData();
   // Start from the people on the latest episode.
   const last = [...episodes].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   const nums = episodes.map((e) => Number(/(\d+)\s*$/.exec(e.title)?.[1] ?? 0));
-  const [count, setCount] = useState(4);
+  const left = show.limited && show.planned_episodes ? show.planned_episodes - made : 0;
+  const [count, setCount] = useState(left > 0 ? left : 4);
   const [shoot, setShoot] = useState(addDays(todayISO(), 7));
   const [first, setFirst] = useState((nums.length ? Math.max(...nums) : 0) + 1);
   const [gap, setGap] = useState(7);

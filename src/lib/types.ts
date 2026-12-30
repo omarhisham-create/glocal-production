@@ -107,6 +107,9 @@ export interface Show {
   description: string | null;
   /** Ongoing (episodes, set up once) or a one-time project. */
   ongoing: boolean;
+  /** A limited series (ongoing = true too): set up once, a known number of episodes, then it ends. */
+  limited: boolean;
+  planned_episodes: number | null;
   created_at: string;
   updated_at: string;
 }
