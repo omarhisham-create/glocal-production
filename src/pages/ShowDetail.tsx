@@ -270,9 +270,12 @@ function AddEpisodes({ show, episodes, onDone, onError }: { show: Show; episodes
   const [shoot, setShoot] = useState(addDays(todayISO(), 7));
   const [first, setFirst] = useState((nums.length ? Math.max(...nums) : 0) + 1);
   const [gap, setGap] = useState(7);
+  // 0 = all shot on one day (Business Class); 7 or 14 = one episode every week / two weeks (Sports).
+  const [every, setEvery] = useState(0);
   const [shooters, setShooters] = useState<Person[]>(last ? stagePeople(last, "production", everyone) : []);
   const [editors, setEditors] = useState<Person[]>(last ? stagePeople(last, "post", everyone) : []);
   const [busy, setBusy] = useState(false);
+  const dateLabel = useDateLabel();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -286,8 +289,8 @@ function AddEpisodes({ show, episodes, onDone, onError }: { show: Show; episodes
           show_id: show.id,
           kind: "production",
           stage: "production",
-          production_due: shoot,
-          post_due: addDays(shoot, gap * (i + 1)),
+          production_due: addDays(shoot, every * i),
+          post_due: every ? addDays(shoot, every * i + gap) : addDays(shoot, gap * (i + 1)),
         });
         for (const p of shooters) await act.addStagePerson(id, "production", p);
         for (const p of editors) await act.addStagePerson(id, "post", p);
@@ -308,8 +311,16 @@ function AddEpisodes({ show, episodes, onDone, onError }: { show: Show; episodes
           <label className="label" htmlFor="ep-count">{t("howManyEpisodes")}</label>
           <input id="ep-count" type="number" min={1} max={20} className="input" value={count} onChange={(e) => setCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} />
         </div>
+        <div className="col-span-2">
+          <label className="label" htmlFor="ep-every">{t("howShot")}</label>
+          <select id="ep-every" className="input" value={every} onChange={(e) => setEvery(Number(e.target.value))}>
+            <option value={0}>{t("shotTogether")}</option>
+            <option value={7}>{t("shotWeekly")}</option>
+            <option value={14}>{t("shotBiweekly")}</option>
+          </select>
+        </div>
         <div>
-          <label className="label" htmlFor="ep-shoot">{t("shootDayAll")}</label>
+          <label className="label" htmlFor="ep-shoot">{t(every ? "firstShootDay" : "shootDayAll")}</label>
           <input id="ep-shoot" type="date" className="input" value={shoot} onChange={(e) => setShoot(e.target.value)} required />
         </div>
         <div>
@@ -317,7 +328,7 @@ function AddEpisodes({ show, episodes, onDone, onError }: { show: Show; episodes
           <input id="ep-first" type="number" min={1} className="input" value={first} onChange={(e) => setFirst(Math.max(1, Number(e.target.value) || 1))} />
         </div>
         <div>
-          <label className="label" htmlFor="ep-gap">{t("postEvery")}</label>
+          <label className="label" htmlFor="ep-gap">{t(every ? "postAfterShoot" : "postEvery")}</label>
           <select id="ep-gap" className="input" value={gap} onChange={(e) => setGap(Number(e.target.value))}>
             <option value={3}>{t("every3Days")}</option>
             <option value={7}>{t("everyWeek")}</option>
@@ -327,7 +338,9 @@ function AddEpisodes({ show, episodes, onDone, onError }: { show: Show; episodes
       </div>
       <PeoplePick label={t("stage_production")} id="ep-shooters" people={shooters} setPeople={setShooters} />
       <PeoplePick label={t("stage_post")} id="ep-editors" people={editors} setPeople={setEditors} />
-      <p className="text-xs text-gray-500 dark:text-gray-400">{t("episodesHint")}</p>
+      <p className="text-xs text-gray-500 dark:text-gray-400" data-testid="episodes-preview">
+        {fill(t("episodesPreview"), { first: dateLabel(shoot), last: dateLabel(addDays(shoot, every * (count - 1))) })} {t("episodesHint")}
+      </p>
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn-primary" disabled={busy} data-testid="episodes-save">{fill(t("addNEpisodes"), { n: count })}</button>
         <button type="button" className="btn-ghost" onClick={onDone}>{t("cancel")}</button>
