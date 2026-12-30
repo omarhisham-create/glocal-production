@@ -6,7 +6,7 @@ import { useI18n, type Key } from "../lib/i18n";
 import * as act from "../lib/actions";
 import { BRANDS, PRIORITIES, STAGES, WORK_STAGES, type Brand, type ChecklistItem, type Person, type Stage, type Task } from "../lib/types";
 import { Spinner } from "../lib/ui";
-import { linkKind, linkLabel, stageAfterStep } from "../lib/planner";
+import { linkKind, linkLabel, skipsPre, stageAfterStep } from "../lib/planner";
 import { Avatar, STAGE_COLOR, fill, stepPeople, useDateLabel, useDueText } from "../components/planner";
 import { StepApproval } from "../components/TaskDrawer";
 import TaskImages from "../components/TaskImages";
@@ -61,6 +61,7 @@ export default function VideoPage() {
   const T: Task = task;
   const show = shows.find((s) => s.id === T.show_id);
   const staged = T.kind === "production";
+  const noPre = skipsPre(T, show?.ongoing);
   const shown: Stage | null = staged ? (stage ?? T.stage) : null;
   const stepsOf = (s: Stage | null) => (s === null ? T.checklist_items : T.checklist_items.filter((i) => (i.stage ?? "pre") === s));
   const steps = stepsOf(shown);
@@ -189,9 +190,13 @@ export default function VideoPage() {
           )}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className={`rounded-full px-3 py-1 font-semibold ${due.tone === "late" ? "bg-sports-orange text-gray-950" : "bg-white/15"}`} data-testid="goes-out">
-            {T.due_date ? `${t("goesOut")} ${dateLabel(T.due_date)} · ${due.text}` : t("noPublishDate")}
-          </span>
+          {T.is_setup ? (
+            <span className="rounded-full bg-white/15 px-3 py-1 font-semibold">{t("setupBadge")}</span>
+          ) : (
+            <span className={`rounded-full px-3 py-1 font-semibold ${due.tone === "late" ? "bg-sports-orange text-gray-950" : "bg-white/15"}`} data-testid="goes-out">
+              {T.due_date ? `${t("goesOut")} ${dateLabel(T.due_date)} · ${due.text}` : t("noPublishDate")}
+            </span>
+          )}
           {T.production_due && <span className="rounded-full bg-white/10 px-3 py-1">{t("shootDay")} {dateLabel(T.production_due)}</span>}
           <span className="rounded-full bg-white/10 px-3 py-1">{t(`priority_${T.priority}` as Key)}</span>
           {T.kind === "production" && T.stage === "published" && <span className="rounded-full bg-plus-teal px-3 py-1 font-bold text-gray-950" data-testid="video-done">✓ {t("videoDone")}</span>}
@@ -199,10 +204,10 @@ export default function VideoPage() {
         {editing && <EditDetails task={T} onSave={save} onDelete={onDelete} />}
       </header>
 
-      {/* Stages */}
-      {staged && (
-        <div className="mt-4 grid grid-cols-3 gap-2" role="tablist" aria-label={t("stage")}>
-          {WORK_STAGES.map((s) => {
+      {/* Stages (a program's setup has only its steps) */}
+      {staged && !T.is_setup && (
+        <div className={`mt-4 grid gap-2 ${noPre ? "grid-cols-2" : "grid-cols-3"}`} role="tablist" aria-label={t("stage")}>
+          {WORK_STAGES.filter((s) => !(noPre && s === "pre")).map((s) => {
             const list = stepsOf(s);
             const done = list.filter((i) => i.done).length;
             const cur = T.stage === s;

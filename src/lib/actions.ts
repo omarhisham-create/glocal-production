@@ -27,7 +27,7 @@ export async function updateTask(id: string, patch: TaskPatch) {
   check(await supabase.from("tasks").update(patch).eq("id", id));
 }
 
-export async function createTask(v: TaskPatch & { title: string; brand: Brand }) {
+export async function createTask(v: TaskPatch & { title: string; brand: Brand; is_setup?: boolean }) {
   const r = check(await supabase.from("tasks").insert(v).select("id").single());
   return (r.data as { id: string }).id;
 }

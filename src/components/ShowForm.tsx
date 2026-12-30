@@ -13,6 +13,7 @@ export default function ShowForm({ show, defaultBrand, onClose, onSaved }: { sho
   const [format, setFormat] = useState<ShowFormat>(show?.format ?? "short");
   const [status, setStatus] = useState<ShowStatus>(show?.status ?? "idea");
   const [description, setDescription] = useState(show?.description ?? "");
+  const [ongoing, setOngoing] = useState(show?.ongoing ?? false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -21,7 +22,7 @@ export default function ShowForm({ show, defaultBrand, onClose, onSaved }: { sho
     if (!name.trim()) return;
     setBusy(true);
     setError(null);
-    const values = { name: name.trim(), brand, format, status, description: description.trim() || null };
+    const values = { name: name.trim(), brand, format, status, description: description.trim() || null, ongoing };
     const r = show
       ? await supabase.from("shows").update(values).eq("id", show.id).select("id").single()
       : await supabase.from("shows").insert(values).select("id").single();
@@ -59,6 +60,18 @@ export default function ShowForm({ show, defaultBrand, onClose, onSaved }: { sho
               </select>
             </div>
           </div>
+          <fieldset>
+            <legend className="label">{t("programKind")}</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {[true, false].map((v) => (
+                <label key={String(v)} className={`cursor-pointer rounded-xl p-3 text-sm ring-1 ${ongoing === v ? "bg-glocal-cyan/15 ring-glocal-cyan" : "ring-gray-900/10 dark:ring-white/15"}`}>
+                  <input type="radio" name="show-kind" className="sr-only" checked={ongoing === v} onChange={() => setOngoing(v)} data-testid={v ? "show-ongoing" : "show-onetime"} />
+                  <b className="block">{t(v ? "programOngoing" : "programOneTime")}</b>
+                  <span className="text-gray-500 dark:text-gray-400">{t(v ? "programOngoingHint" : "programOneTimeHint")}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div>
             <label className="label" htmlFor="show-status">{t("status")}</label>
             <select id="show-status" className="input" value={status} onChange={(e) => setStatus(e.target.value as ShowStatus)}>

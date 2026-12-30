@@ -4,7 +4,11 @@ import { supabase } from "../lib/supabase";
 import { useData } from "../lib/data";
 import { useI18n, type Key } from "../lib/i18n";
 import { useCanEdit } from "../lib/auth";
-import { STAGES, WORK_STAGES, type Brand, type Task } from "../lib/types";
+import { STAGES, WORK_STAGES, type Brand, type Person, type Show, type Task } from "../lib/types";
+import * as act from "../lib/actions";
+import { addDays, skipsPre, todayISO } from "../lib/planner";
+import { stagePeople } from "../lib/work";
+import { stepPeople } from "../components/planner";
 import { Spinner } from "../lib/ui";
 import { isDone } from "../lib/planner";
 import { nowLine } from "../lib/work";
@@ -29,6 +33,7 @@ export default function ShowDetail() {
   const [editing, setEditing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [showDone, setShowDone] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (loading) return <Spinner />;
@@ -41,7 +46,8 @@ export default function ShowDetail() {
       </div>
     );
   }
-  const all = tasks.filter((x) => x.show_id === show.id);
+  const all = tasks.filter((x) => x.show_id === show.id && !x.is_setup);
+  const setup = tasks.find((x) => x.show_id === show.id && x.is_setup);
   const rank = (x: Task) => (x.kind === "production" ? STAGES.indexOf(x.stage) : 4);
   const open = all.filter((x) => !isDone(x)).sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999") || rank(a) - rank(b));
   const done = all.filter(isDone).sort((a, b) => (b.due_date ?? "").localeCompare(a.due_date ?? ""));
@@ -82,19 +88,25 @@ export default function ShowDetail() {
         <p className="mt-3 text-sm opacity-85">{fill(t("programCounts"), { open: open.length, done: done.length })}</p>
       </header>
 
+      {show.ongoing && <SetupCard show={show} setup={setup} canEdit={canEdit} onError={setError} />}
+
       <div className="mt-5 mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-bold">{t("videosInProgram")}</h2>
+        <h2 className="text-lg font-bold">{t(show.ongoing ? "episodes" : "videosInProgram")}</h2>
         <span className="text-xs text-gray-500 dark:text-gray-400">{t("tapVideoHint")}</span>
-        {canEdit && (
+        {canEdit && !show.ongoing && (
           <button className="btn-primary ms-auto" onClick={() => setCreating(true)} data-testid="new-video"><span aria-hidden>+</span> {t("newVideo")}</button>
         )}
+        {canEdit && show.ongoing && !adding && (
+          <button className="btn-primary ms-auto" onClick={() => setAdding(true)} data-testid="add-episodes"><span aria-hidden>+</span> {t("addEpisodes")}</button>
+        )}
       </div>
+      {adding && <AddEpisodes show={show} episodes={all} onDone={() => setAdding(false)} onError={setError} />}
 
       {open.length === 0 ? (
         <div className="card border-dashed p-5 text-sm text-gray-500">{canEdit ? t("noVideosAddOne") : t("noVideosYet")}</div>
       ) : (
         <ul className="space-y-2">
-          {open.map((task) => <VideoCard key={task.id} task={task} />)}
+          {open.map((task) => <VideoCard key={task.id} task={task} noPre={skipsPre(task, show.ongoing)} />)}
         </ul>
       )}
 
@@ -103,7 +115,7 @@ export default function ShowDetail() {
           <button className="text-sm font-semibold text-gray-600 hover:underline dark:text-gray-300" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone}>
             {showDone ? "▾" : "▸"} {fill(t("publishedVideos"), { n: done.length })}
           </button>
-          {showDone && <ul className="mt-2 space-y-2">{done.map((task) => <VideoCard key={task.id} task={task} />)}</ul>}
+          {showDone && <ul className="mt-2 space-y-2">{done.map((task) => <VideoCard key={task.id} task={task} noPre={skipsPre(task, show.ongoing)} />)}</ul>}
         </div>
       )}
 
@@ -124,7 +136,7 @@ export default function ShowDetail() {
   );
 }
 
-function VideoCard({ task }: { task: Task }) {
+function VideoCard({ task, noPre = false }: { task: Task; noPre?: boolean }) {
   const { t } = useI18n();
   const { everyone } = useData();
   const dateLabel = useDateLabel();
@@ -143,8 +155,9 @@ function VideoCard({ task }: { task: Task }) {
           </span>
         </div>
         {staged && (
-          <div className="mt-3 grid grid-cols-3 gap-1.5" aria-label={t(`stage_${task.stage}` as Key)}>
+          <div className={`mt-3 grid gap-1.5 ${noPre ? "grid-cols-2" : "grid-cols-3"}`} aria-label={t(`stage_${task.stage}` as Key)}>
             {WORK_STAGES.map((s, i) => {
+              if (noPre && s === "pre") return null;
               const items = s === "pre" ? task.checklist_items.filter((x) => (x.stage ?? "pre") === s) : [];
               const n = items.filter((x) => x.done).length;
               return (
@@ -172,5 +185,184 @@ function VideoCard({ task }: { task: Task }) {
         </div>
       </Link>
     </li>
+  );
+}
+
+/** An ongoing program is set up once: scouting, locations, set-ups. Its steps live on a hidden setup task. */
+function SetupCard({ show, setup, canEdit, onError }: { show: Show; setup: Task | undefined; canEdit: boolean; onError: (m: string) => void }) {
+  const { t } = useI18n();
+  const nav = useNavigate();
+  const { everyone, reload } = useData();
+  const dateLabel = useDateLabel();
+  const dueText = useDueText();
+  const [open, setOpen] = useState(false);
+  const steps = setup ? [...setup.checklist_items].sort((a, b) => a.position - b.position) : [];
+  const done = steps.filter((s) => s.done).length;
+  const finished = steps.length > 0 && done === steps.length;
+
+  async function start() {
+    try {
+      const id = setup?.id ?? (await act.createTask({ title: `${t("setupTitle")} · ${show.name}`, brand: show.brand, show_id: show.id, kind: "production", stage: "pre", is_setup: true }));
+      await reload();
+      nav(`/videos/${id}`);
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  }
+
+  if (finished && !open) {
+    return (
+      <section className="card mt-4 flex flex-wrap items-center gap-3 p-4" data-testid="setup-card">
+        <span className="rounded-full bg-plus-teal/25 px-3 py-1 text-sm font-semibold" data-testid="setup-finished">✓ {t("setupFinished")}</span>
+        <span className="text-sm text-gray-500 dark:text-gray-400">{fill(t("setupKept"), { n: steps.length })}</span>
+        <button className="btn-ghost ms-auto" onClick={() => setOpen(true)}>{t("showSetup")}</button>
+      </section>
+    );
+  }
+  return (
+    <section className="card mt-4 p-4" data-testid="setup-card">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-lg font-bold">{t("setupHeading")}</h2>
+        {finished && <button className="btn-ghost ms-auto" onClick={() => setOpen(false)}>{t("hideSetup")}</button>}
+      </div>
+      <p className="text-sm text-gray-500 dark:text-gray-400">{t("setupHint")}</p>
+      {steps.length > 0 && (
+        <>
+          <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-gray-900/10 dark:bg-white/10">
+            <span className="block h-full rounded-full" style={{ width: `${(100 * done) / steps.length}%`, background: STAGE_COLOR.pre }} />
+          </span>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{fill(t("stepsDoneOf"), { done, n: steps.length })}</p>
+          <ul className="mt-2 divide-y divide-gray-900/5 dark:divide-white/10">
+            {steps.map((s) => {
+              const who = stepPeople(s, everyone);
+              return (
+                <li key={s.id}>
+                  <Link to={`/videos/${setup!.id}?step=${s.id}`} className="flex flex-wrap items-center gap-2 py-2 text-sm hover:bg-gray-900/5 dark:hover:bg-white/5" data-testid="setup-step">
+                    <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 text-[11px] ${s.done ? "border-transparent bg-[color:var(--c)] text-white" : "border-[color:var(--c)]"}`} style={{ "--c": STAGE_COLOR.pre } as React.CSSProperties}>{s.done ? "✓" : ""}</span>
+                    <span className={`bidi min-w-0 flex-1 ${s.done ? "text-gray-400 line-through" : "font-medium"}`} dir="auto">{s.text}</span>
+                    <span className="flex -space-x-1.5 rtl:space-x-reverse">{who.slice(0, 3).map((p) => <Avatar key={p.id} person={p} size={20} />)}</span>
+                    <span className="bidi max-w-40 truncate text-gray-500 dark:text-gray-400" dir="auto">{who.length ? who.map((p) => p.name).join(", ") : t("nobodyYet")}</span>
+                    <span className={s.due_date && !s.done && dueText(s.due_date).tone === "late" ? "font-semibold text-red-600" : "text-gray-500 dark:text-gray-400"}>{s.due_date ? dateLabel(s.due_date) : t("noDate")}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      {(canEdit || setup) && (
+        <button className="btn-ghost mt-2" onClick={start} data-testid="setup-open">
+          {setup ? t("openSetup") : `+ ${t("startSetup")}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** Add a batch of episodes at once: one shoot day for all, post dates spread out, the same people on each. */
+function AddEpisodes({ show, episodes, onDone, onError }: { show: Show; episodes: Task[]; onDone: () => void; onError: (m: string) => void }) {
+  const { t } = useI18n();
+  const { everyone, reload } = useData();
+  // Start from the people on the latest episode.
+  const last = [...episodes].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const nums = episodes.map((e) => Number(/(\d+)\s*$/.exec(e.title)?.[1] ?? 0));
+  const [count, setCount] = useState(4);
+  const [shoot, setShoot] = useState(addDays(todayISO(), 7));
+  const [first, setFirst] = useState((nums.length ? Math.max(...nums) : 0) + 1);
+  const [gap, setGap] = useState(7);
+  const [shooters, setShooters] = useState<Person[]>(last ? stagePeople(last, "production", everyone) : []);
+  const [editors, setEditors] = useState<Person[]>(last ? stagePeople(last, "post", everyone) : []);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!shoot || count < 1) return;
+    setBusy(true);
+    try {
+      for (let i = 0; i < count; i++) {
+        const id = await act.createTask({
+          title: `${t("episode")} ${first + i}`,
+          brand: show.brand,
+          show_id: show.id,
+          kind: "production",
+          stage: "production",
+          production_due: shoot,
+          post_due: addDays(shoot, gap * (i + 1)),
+        });
+        for (const p of shooters) await act.addStagePerson(id, "production", p);
+        for (const p of editors) await act.addStagePerson(id, "post", p);
+      }
+      await reload();
+      onDone();
+    } catch (err) {
+      onError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="card mb-3 space-y-3 p-4" data-testid="episodes-form">
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor="ep-count">{t("howManyEpisodes")}</label>
+          <input id="ep-count" type="number" min={1} max={20} className="input" value={count} onChange={(e) => setCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} />
+        </div>
+        <div>
+          <label className="label" htmlFor="ep-shoot">{t("shootDayAll")}</label>
+          <input id="ep-shoot" type="date" className="input" value={shoot} onChange={(e) => setShoot(e.target.value)} required />
+        </div>
+        <div>
+          <label className="label" htmlFor="ep-first">{t("firstEpisodeNumber")}</label>
+          <input id="ep-first" type="number" min={1} className="input" value={first} onChange={(e) => setFirst(Math.max(1, Number(e.target.value) || 1))} />
+        </div>
+        <div>
+          <label className="label" htmlFor="ep-gap">{t("postEvery")}</label>
+          <select id="ep-gap" className="input" value={gap} onChange={(e) => setGap(Number(e.target.value))}>
+            <option value={3}>{t("every3Days")}</option>
+            <option value={7}>{t("everyWeek")}</option>
+            <option value={14}>{t("every2Weeks")}</option>
+          </select>
+        </div>
+      </div>
+      <PeoplePick label={t("stage_production")} id="ep-shooters" people={shooters} setPeople={setShooters} />
+      <PeoplePick label={t("stage_post")} id="ep-editors" people={editors} setPeople={setEditors} />
+      <p className="text-xs text-gray-500 dark:text-gray-400">{t("episodesHint")}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="btn-primary" disabled={busy} data-testid="episodes-save">{fill(t("addNEpisodes"), { n: count })}</button>
+        <button type="button" className="btn-ghost" onClick={onDone}>{t("cancel")}</button>
+      </div>
+    </form>
+  );
+}
+
+function PeoplePick({ label, id, people, setPeople }: { label: string; id: string; people: Person[]; setPeople: (p: Person[]) => void }) {
+  const { t } = useI18n();
+  const { everyone } = useData();
+  const left = everyone.filter((p) => !people.some((x) => x.id === p.id));
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-testid={id}>
+      <span className="w-24 text-sm text-gray-500 dark:text-gray-400">{label}</span>
+      {people.map((p) => (
+        <span key={p.id} className="flex items-center gap-1 rounded-full bg-glocal-cyan/15 py-0.5 pe-2 ps-0.5 text-sm ring-1 ring-glocal-cyan/40">
+          <Avatar person={p} size={20} />
+          <span className="bidi" dir="auto">{p.name}</span>
+          <button type="button" className="ms-0.5 text-gray-400 hover:text-red-600" onClick={() => setPeople(people.filter((x) => x.id !== p.id))} aria-label={`${t("delete")}: ${p.name}`}>✕</button>
+        </span>
+      ))}
+      <select
+        id={id + "-add"}
+        className="input w-auto py-1 text-sm"
+        value=""
+        onChange={(e) => {
+          const p = everyone.find((x) => x.id === e.target.value);
+          if (p) setPeople([...people, p]);
+        }}
+        aria-label={`${label}: ${t("addSomeone")}`}
+      >
+        <option value="">+ {t("addSomeone")}</option>
+        {left.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+    </div>
   );
 }
