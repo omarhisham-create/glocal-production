@@ -912,7 +912,7 @@ function StepDate({ item, ro, onPick }: { item: ChecklistItem; ro: boolean; onPi
 }
 
 /** The approving manager's OK on a step: a switch for editors, yes / ask for a change for the approver. */
-function StepApproval({ item, ro, onChange, onDecided }: { item: ChecklistItem; ro: boolean; onChange: (on: boolean) => void; onDecided: () => void }) {
+export function StepApproval({ item, ro, onChange, onDecided }: { item: ChecklistItem; ro: boolean; onChange: (on: boolean) => void; onDecided: () => void }) {
   const { t } = useI18n();
   const { profile } = useAuth();
   const [asking, setAsking] = useState(false);

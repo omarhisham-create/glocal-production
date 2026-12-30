@@ -50,22 +50,56 @@ const title = `Derby recap ${Date.now() % 100000}`;
   await p.getByRole("link", { name: "Network" }).first().click();
   await p.getByTestId("tab-glocal_sports").click();
   ok((await p.getByTestId("video-row").filter({ hasText: title }).count()) === 1, "It shows up on the Sports network");
-  // Add a step that needs Galal's OK, give it to someone new, tick it
+  // Open the video: its own page, stages first
   await p.getByTestId("video-row").filter({ hasText: title }).click();
-  await p.getByTestId("checklist-new").first().fill("Location photos");
-  await p.getByTestId("checklist-add").first().click();
-  const row = p.locator("li", { has: p.locator('[data-testid="checklist-text"][value="Location photos"]') });
-  await row.waitFor();
-  await row.getByTestId("step-person-select").selectOption("__new");
+  await p.getByTestId("video-page").waitFor();
+  ok((await p.getByTestId("stage-tile-pre").count()) === 1 && (await p.getByTestId("stage-tile-post").count()) === 1, "Video page opens with the four stages");
+  ok((await p.getByTestId("step-row").count()) > 0, "The template's steps are listed for the current stage");
+  // Add a step with a new person (no account) and a due date in one go
+  await p.getByTestId("checklist-new").fill("Location photos");
+  await p.getByTestId("add-step-who").selectOption("__new");
   await p.getByTestId("step-person-new").fill("Karim (driver)");
   await p.getByTestId("step-person-new").press("Enter");
+  await p.getByTestId("add-step-due").fill("2027-01-07");
+  await p.getByTestId("checklist-add").click();
+  const row = p.getByTestId("step-row").filter({ hasText: "Location photos" });
+  await row.waitFor();
   await p.waitForTimeout(800);
-  ok((await row.getByTestId("step-person").count()) + (await row.locator('[title="Karim (driver)"]').count()) > 0, "Step given to someone new without an account");
-  await row.getByTestId("step-ok-toggle").click();
+  ok((await row.getByTestId("step-who").innerText()).includes("Karim"), "The step shows who does it (someone new, no account)");
+  ok(/7/.test(await row.getByTestId("step-due").innerText()), "The step shows its own due date");
+  // Open the step: details, a PDF, Galal's OK
+  await row.getByTestId("step-open").click();
+  const panel = p.getByTestId("step-panel");
+  await panel.waitFor();
+  await panel.getByTestId("step-note").fill("Shoot the parking lot and the entrance. Bring the small light.");
+  await panel.getByTestId("step-note").blur();
+  await panel.getByTestId("image-input").setInputFiles({ name: "location-brief.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 brief") });
+  await panel.getByTestId("file-item").filter({ hasText: "location-brief.pdf" }).waitFor();
+  ok(true, "A PDF is uploaded to the step");
+  await panel.getByTestId("image-input").setInputFiles({ name: "set.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") });
+  await panel.getByTestId("image-thumb").first().waitFor();
+  ok(true, "A photo is uploaded to the step");
+  // Stage-level file
+  await p.getByTestId("images-pre").getByTestId("image-input").setInputFiles({ name: "script-v2.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: Buffer.from("PK test") });
+  await p.getByTestId("images-pre").getByTestId("file-item").first().waitFor();
+  ok(true, "A Word file is uploaded to the stage");
+  await panel.getByTestId("step-ok-toggle").click();
   await row.getByTestId("checklist-checkbox").check();
-  await row.getByTestId("step-ok-waiting").waitFor();
+  await panel.getByTestId("step-ok-waiting").waitFor();
   ok(true, "Ticked step now waits for Galal's OK");
   ok((await p.getByTestId("burst").count()) === 1, "A little celebration when a step is ticked");
+  await p.reload();
+  await p.getByTestId("step-row").filter({ hasText: "Location photos" }).getByTestId("step-open").click();
+  ok((await p.getByTestId("step-note").inputValue()).includes("parking lot"), "Step details are saved");
+  await p.screenshot({ path: "/tmp/gp/e2e-video.png", fullPage: true });
+  // Program page lists its videos with stage and next step
+  const show = await p.getByTestId("video-page").locator("a").first().getAttribute("href");
+  if (show && show.startsWith("/shows/")) {
+    await p.goto(BASE + show);
+    await p.getByTestId("program-page").waitFor();
+    ok((await p.getByTestId("show-task").filter({ hasText: title }).count()) === 1, "Program page lists the video");
+    await p.screenshot({ path: "/tmp/gp/e2e-program.png", fullPage: true });
+  }
   await p.context().close();
 }
 
@@ -76,9 +110,13 @@ const title = `Derby recap ${Date.now() % 100000}`;
   await box.getByText("Location photos").waitFor();
   ok(true, "Galal sees it waiting for his OK");
   await box.getByText("Location photos").click();
+  await p.getByTestId("step-panel").waitFor();
+  ok((await p.getByTestId("step-panel").innerText()).includes("parking lot"), "Galal lands on the step with its details");
+  ok((await p.getByTestId("file-item").filter({ hasText: "location-brief.pdf" }).count()) === 1, "Galal sees the PDF");
   await p.getByTestId("step-approve").first().click();
   await p.getByTestId("step-ok-yes").first().waitFor();
   ok(true, "Galal approves it");
+  ok((await p.getByTestId("image-add").count()) === 0, "Galal can't upload");
   ok((await p.getByTestId("checklist-new").count()) === 0, "Galal can't add or change steps");
   await p.context().close();
 }

@@ -12,6 +12,7 @@ import Home from "./pages/Home";
 import Network from "./pages/Network";
 import Requests from "./pages/Requests";
 import RequestForm from "./pages/RequestForm";
+import VideoPage from "./pages/VideoPage";
 import ShowDetail from "./pages/ShowDetail";
 import Team from "./pages/Team";
 import Templates from "./pages/Templates";
@@ -58,6 +59,7 @@ function Routed() {
           <Route path="/requests" element={profile.access === "head" ? <Navigate to="/request" replace /> : <Requests />} />
           <Route path="/request" element={profile.access === "head" || profile.role === "admin" ? <RequestForm /> : <Navigate to="/requests" replace />} />
           <Route path="/shows/:id" element={<ShowDetail />} />
+          <Route path="/videos/:id" element={<VideoPage />} />
           <Route path="/team" element={profile.role === "admin" ? <Team /> : <Navigate to="/" replace />} />
           <Route path="/templates" element={profile.role === "admin" ? <Templates /> : <Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

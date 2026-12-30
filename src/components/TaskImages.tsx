@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { useData } from "../lib/data";
 import { useI18n } from "../lib/i18n";
 import * as act from "../lib/actions";
-import type { Stage, Task, TaskImage } from "../lib/types";
+import type { Stage, Task, TaskFile, TaskImage } from "../lib/types";
 import { fill } from "./planner";
 
-/** Pictures for one stage of a task (or the whole task when it has no stages). */
-export default function TaskImages({ task, stage, ro }: { task: Task; stage: Stage | null; ro: boolean }) {
+/** Photos and files for one stage of a task (or the whole task when it has no stages), or for one step. */
+export default function TaskImages({ task, stage, ro, itemId = null }: { task: Task; stage: Stage | null; ro: boolean; itemId?: string | null }) {
   const { t } = useI18n();
   const { reload } = useData();
-  const list = task.task_images.filter((i) => i.stage === stage);
+  const mine = (x: { stage: Stage | null; item_id: string | null }) => (itemId ? x.item_id === itemId : !x.item_id && x.stage === stage);
+  const list = task.task_images.filter(mine);
+  const files = (task.task_files ?? []).filter(mine);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -34,14 +36,17 @@ export default function TaskImages({ task, stage, ro }: { task: Task; stage: Sta
     const failed: string[] = [];
     for (const f of all) {
       try {
-        await act.uploadTaskImage(task.id, stage, f);
+        if (act.isPhoto(f)) await act.uploadTaskImage(task.id, stage, f, itemId);
+        else await act.uploadTaskFile(task.id, stage, itemId, f);
       } catch (e) {
         failed.push(
           e instanceof act.UnreadableImageError
             ? fill(t("imageUnreadable"), { name: f.name })
             : e instanceof act.ImageTooBigError
               ? fill(t("imageTooBig"), { name: f.name })
-              : (e as Error).message,
+              : e instanceof act.FileTooBigError
+                ? fill(t("fileTooBig"), { name: f.name })
+                : (e as Error).message,
         );
       }
       setBusy((n) => n - 1);
@@ -61,10 +66,51 @@ export default function TaskImages({ task, stage, ro }: { task: Task; stage: Sta
     await reload();
   }
 
-  if (ro && list.length === 0) return null;
+  async function removeFile(f: TaskFile) {
+    if (!confirm(fill(t("confirmDeleteFile"), { name: f.name }))) return;
+    try {
+      await act.deleteTaskFile(f);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    await reload();
+  }
+
+  async function openFile(f: TaskFile) {
+    const w = window.open("", "_blank");
+    try {
+      const url = await act.taskFileUrl(f);
+      if (w) w.location.href = url;
+      else window.location.href = url;
+    } catch (e) {
+      w?.close();
+      setError((e as Error).message);
+    }
+  }
+
+  if (ro && list.length === 0 && files.length === 0) return null;
 
   return (
-    <div className="px-1.5 pb-1.5" data-testid={`images-${stage ?? "all"}`}>
+    <div className="px-1.5 pb-1.5" data-testid={itemId ? "step-attachments" : `images-${stage ?? "all"}`}>
+      {files.length > 0 && (
+        <ul className="mb-2 space-y-1" data-testid="file-list">
+          {files.map((f) => {
+            const ext = (/\.([^.]+)$/.exec(f.name)?.[1] ?? "file").toUpperCase().slice(0, 4);
+            return (
+              <li key={f.id} className="flex items-center gap-2 rounded-xl bg-white/60 p-1.5 ring-1 ring-gray-900/5 dark:bg-white/[0.07] dark:ring-white/10">
+                <span className={`w-11 shrink-0 rounded-lg py-1 text-center text-[10px] font-bold text-gray-950 ${ext === "PDF" ? "bg-red-300" : /DOC|TXT|RTF|ODT/.test(ext) ? "bg-plus-teal" : /XLS|CSV|ODS/.test(ext) ? "bg-green-300" : /PPT|ODP/.test(ext) ? "bg-sports-orange" : "bg-glocal-cyan"}`}>{ext}</span>
+                <button type="button" className="bidi min-w-0 flex-1 truncate text-start text-sm underline-offset-2 hover:underline" dir="auto" onClick={() => openFile(f)} data-testid="file-item">{f.name}</button>
+                {f.size != null && <span className="shrink-0 text-[11px] text-gray-500">{f.size < 1048576 ? `${Math.max(1, Math.round(f.size / 1024))} KB` : `${(f.size / 1048576).toFixed(1)} MB`}</span>}
+                {!ro && (
+                  <button type="button" className="btn-ghost shrink-0 p-1 text-gray-400 hover:text-red-600" onClick={() => removeFile(f)} aria-label={t("delete")} title={t("delete")} data-testid="file-delete">
+                    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <div className="flex flex-wrap gap-2">
         {list.map((img, i) => (
           <button
@@ -88,10 +134,10 @@ export default function TaskImages({ task, stage, ro }: { task: Task; stage: Sta
             data-testid="image-add"
           >
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="M21 16l-5-5-8 8M12 3v4M10 5h4" /></svg>
-            <span className="text-[10px] leading-tight">{t("addPictures")}</span>
+            <span className="text-[10px] leading-tight">{t("addFiles")}</span>
           </button>
         )}
-        <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => add(e.target.files)} data-testid="image-input" />
+        <input ref={input} type="file" accept="image/*,.pdf,.doc,.docx,.txt,.rtf,.csv,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.mp3,.m4a,.wav,.zip" multiple hidden onChange={(e) => add(e.target.files)} data-testid="image-input" />
       </div>
       {error && <p className="mt-1 text-xs text-red-600 dark:text-red-400" data-testid="image-error">{error}</p>}
       {open !== null && list[open] && (

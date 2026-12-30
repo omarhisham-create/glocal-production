@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import type { Access, Approval, Brand, Crew, Platform, Stage as StageT, TaskImage, ShowFormat, TaskTemplate, TemplateStep, Priority, Stage, TaskKind, TaskStatus } from "./types";
+import type { Access, Approval, Brand, Crew, Platform, Stage as StageT, TaskImage, TaskFile, ShowFormat, TaskTemplate, TemplateStep, Priority, Stage, TaskKind, TaskStatus } from "./types";
 
 // Thin wrappers around database writes. Permissions are enforced by the database;
 // these just surface errors.
@@ -40,11 +40,17 @@ export async function deleteTask(id: string) {
   check(await supabase.from("tasks").delete().eq("id", id));
 }
 
-export async function addChecklistItem(task_id: string, text: string, position: number, stage: Stage | null = null) {
-  check(await supabase.from("checklist_items").insert({ task_id, text, position, stage }));
+export async function addChecklistItem(
+  task_id: string,
+  text: string,
+  position: number,
+  stage: Stage | null = null,
+  extra: Partial<{ assignee_profile_id: string | null; assignee_crew_id: string | null; due_date: string | null }> = {},
+) {
+  check(await supabase.from("checklist_items").insert({ task_id, text, position, stage, ...extra }));
 }
 
-export async function updateChecklistItem(id: string, patch: Partial<{ text: string; done: boolean; position: number; assignee_profile_id: string | null; assignee_crew_id: string | null; due_date: string | null; days_before_due: number | null; needs_approval: boolean }>) {
+export async function updateChecklistItem(id: string, patch: Partial<{ text: string; done: boolean; position: number; assignee_profile_id: string | null; assignee_crew_id: string | null; due_date: string | null; days_before_due: number | null; needs_approval: boolean; note: string }>) {
   check(await supabase.from("checklist_items").update(patch).eq("id", id));
 }
 
@@ -172,13 +178,13 @@ async function prepareImage(file: File): Promise<{ blob: Blob; ext: string; widt
   return { blob, ext: "jpg", width: w, height: h };
 }
 
-export async function uploadTaskImage(task_id: string, stage: StageT | null, file: File) {
+export async function uploadTaskImage(task_id: string, stage: StageT | null, file: File, item_id: string | null = null) {
   const { blob, ext, width, height } = await prepareImage(file);
   const path = `${task_id}/${crypto.randomUUID()}.${ext}`;
   const up = await supabase.storage.from(IMAGE_BUCKET).upload(path, blob, { contentType: ext === "gif" ? "image/gif" : "image/jpeg", upsert: false });
   if (up.error) throw new Error(up.error.message);
   const name = file.name.slice(0, 200) || null;
-  const r = await supabase.from("task_images").insert({ task_id, stage, path, name, width, height });
+  const r = await supabase.from("task_images").insert({ task_id, stage, path, name, width, height, ...(item_id ? { item_id } : {}) });
   if (r.error) {
     await supabase.storage.from(IMAGE_BUCKET).remove([path]);
     throw new Error(r.error.message);
@@ -211,6 +217,53 @@ export async function imageUrls(paths: string[]): Promise<Record<string, string>
     }
   }
   return out;
+}
+
+// ---------- Files: PDF, scripts, documents (photos go through uploadTaskImage) ----------
+
+export const FILE_BUCKET = "task-files";
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+export class FileTooBigError extends Error {}
+
+const EXT_MIME: Record<string, string> = {
+  pdf: "application/pdf", txt: "text/plain", csv: "text/csv", rtf: "application/rtf",
+  doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ppt: "application/vnd.ms-powerpoint", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  odt: "application/vnd.oasis.opendocument.text", ods: "application/vnd.oasis.opendocument.spreadsheet", odp: "application/vnd.oasis.opendocument.presentation",
+  mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", zip: "application/zip",
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", heic: "image/heic", heif: "image/heif",
+};
+
+/** Photos the browser can shrink go to the pictures; everything else is kept as a file. */
+export function isPhoto(f: File) {
+  return /^image\/(jpeg|png|webp|gif)$/.test(f.type);
+}
+
+export async function uploadTaskFile(task_id: string, stage: StageT | null, item_id: string | null, file: File) {
+  if (file.size > MAX_FILE_BYTES) throw new FileTooBigError(file.name);
+  const m = /\.([A-Za-z0-9]{1,8})$/.exec(file.name);
+  const ext = (m?.[1] ?? "bin").toLowerCase();
+  const contentType = EXT_MIME[ext] ?? (file.type || "application/octet-stream");
+  const path = `${task_id}/${crypto.randomUUID()}.${ext}`;
+  const up = await supabase.storage.from(FILE_BUCKET).upload(path, file, { contentType, upsert: false });
+  if (up.error) throw new Error(up.error.message);
+  const r = await supabase.from("task_files").insert({ task_id, stage, item_id, path, name: file.name.slice(0, 200) || "file", size: file.size, mime: contentType });
+  if (r.error) {
+    await supabase.storage.from(FILE_BUCKET).remove([path]);
+    throw new Error(r.error.message);
+  }
+}
+
+export async function deleteTaskFile(f: TaskFile) {
+  check(await supabase.from("task_files").delete().eq("id", f.id));
+  await supabase.storage.from(FILE_BUCKET).remove([f.path]);
+}
+
+export async function taskFileUrl(f: TaskFile): Promise<string> {
+  const r = await supabase.storage.from(FILE_BUCKET).createSignedUrl(f.path, 3600, { download: f.name });
+  if (r.error) throw new Error(r.error.message);
+  return r.data.signedUrl;
 }
 
 // ---------- 2.0: requests, approvals, ideas, team ----------
