@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth, useCanEdit } from "../lib/auth";
 import { useData } from "../lib/data";
 import { useI18n, type Key } from "../lib/i18n";
@@ -23,7 +23,10 @@ export default function Home() {
   const { profile } = useAuth();
   const canEdit = useCanEdit();
   const { tasks, people, requests, loading } = useData();
-  const [openId, setOpenId] = useState<string | null | undefined>(undefined);
+  const [openId, setDrawer] = useState<string | null | undefined>(undefined);
+  const goTo = useNavigate();
+  // A video opens on its own page; the drawer is only for making a new one.
+  const setOpenId = (id: string | null | undefined) => (typeof id === "string" ? goTo(`/videos/${id}`) : setDrawer(id as never));
   const today = todayISO();
   const me = profile!;
   const myName = me.full_name || me.email.split("@")[0];
@@ -114,7 +117,7 @@ export default function Home() {
             ) : (
               <ul className="space-y-1">
                 {mySteps.slice(0, 8).map(({ task, item }) => (
-                  <StepRow key={item.id} task={task} item={item} onOpen={() => setOpenId(task.id)} />
+                  <StepRow key={item.id} task={task} item={item} onOpen={() => goTo(`/videos/${task.id}?step=${item.id}`)} />
                 ))}
               </ul>
             )}
@@ -129,7 +132,7 @@ export default function Home() {
             ) : (
               <ul className="space-y-1">
                 {waitingGalal.map(({ task, item }) => (
-                  <StepRow key={item.id} task={task} item={item} onOpen={() => setOpenId(task.id)} />
+                  <StepRow key={item.id} task={task} item={item} onOpen={() => goTo(`/videos/${task.id}?step=${item.id}`)} />
                 ))}
               </ul>
             )}
@@ -197,7 +200,7 @@ export default function Home() {
         {!isHead && <WhoHasWhat onOpen={(id) => setOpenId(id)} />}
       </aside>
 
-      {openId !== undefined && <TaskDrawer taskId={openId} canEdit={canEdit} onClose={() => setOpenId(undefined)} onCreated={(id) => setOpenId(id)} />}
+      {openId !== undefined && <TaskDrawer taskId={openId} canEdit={canEdit} onClose={() => setDrawer(undefined as never)} onCreated={(id) => setOpenId(id)} />}
     </div>
   );
 }

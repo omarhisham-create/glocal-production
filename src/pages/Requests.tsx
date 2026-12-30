@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { useAuth, useCanEdit } from "../lib/auth";
 import { useData } from "../lib/data";
@@ -19,7 +20,10 @@ export default function Requests() {
   const dateLabel = useDateLabel();
   const [error, setError] = useState<string | null>(null);
   const [party, setParty] = useState(0);
-  const [openId, setOpenId] = useState<string | undefined>(undefined);
+  const [openId, setDrawer] = useState<string | undefined>(undefined);
+  const goTo = useNavigate();
+  // A video opens on its own page; the drawer is only for making a new one.
+  const setOpenId = (id: string | null | undefined) => (typeof id === "string" ? goTo(`/videos/${id}`) : setDrawer(id as never));
   if (loading) return <Spinner />;
   const today = todayISO();
   const waiting = requests.filter((r) => r.status === "waiting" || (r.status === "not_now" && (r.back_on ?? "") <= today));
@@ -129,7 +133,7 @@ export default function Requests() {
           )}
         </section>
       </aside>
-      {openId && <TaskDrawer taskId={openId} canEdit={canEdit} onClose={() => setOpenId(undefined)} />}
+      {openId && <TaskDrawer taskId={openId} canEdit={canEdit} onClose={() => setDrawer(undefined as never)} />}
     </div>
   );
 }

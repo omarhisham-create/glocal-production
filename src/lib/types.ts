@@ -30,6 +30,7 @@ export interface TaskImage {
   id: string;
   task_id: string;
   stage: Stage | null;
+  item_id: string | null;
   path: string;
   name: string | null;
   width: number | null;
@@ -124,6 +125,20 @@ export interface ChecklistItem {
   needs_approval: boolean;
   approval: Approval | null;
   approval_note: string | null;
+  /** Details for this step: what, where, how. */
+  note: string;
+}
+
+export interface TaskFile {
+  id: string;
+  task_id: string;
+  item_id: string | null;
+  stage: Stage | null;
+  path: string;
+  name: string;
+  size: number | null;
+  mime: string | null;
+  created_at: string;
 }
 
 export interface TaskLink {
@@ -155,6 +170,7 @@ export interface Task {
   task_assignees: { profile_id: string }[];
   task_crew: { crew_id: string }[];
   task_images: TaskImage[];
+  task_files: TaskFile[];
 }
 
 export const BRANDS: Brand[] = ["glocal", "glocal_sports", "glocal_plus", "general"];
