@@ -1,3 +1,4 @@
+import { localTitle, type Key } from "./i18n";
 // Everything someone has to do, in one list: Pre-production steps, Shooting, Post-production, and the day a video goes out.
 import type { ChecklistItem, Person, Task } from "./types";
 import { STAGES } from "./types";
@@ -58,7 +59,8 @@ export function nowLine(task: Task, everyone: Person[]): { text: string | null; 
 }
 
 /** A video's name with its program in front ("Business Class · Episode 2"), unless the title already says it. */
-export function taskName(task: Task, shows: { id: string; name: string }[]): string {
+export function taskName(task: Task, shows: { id: string; name: string }[], t: (k: Key) => string): string {
   const show = shows.find((s) => s.id === task.show_id);
-  return show && !task.title.includes(show.name) ? `${show.name} · ${task.title}` : task.title;
+  const title = localTitle(task.title, t);
+  return show && !task.title.includes(show.name) ? `${show.name} · ${title}` : title;
 }

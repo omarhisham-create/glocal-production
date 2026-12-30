@@ -96,7 +96,7 @@ function Chip({ w, block = false, showDate = false }: { w: WorkItem; block?: boo
         <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: WORK_COLOR[w.kind] }} />
         <span className="min-w-0 flex-1">
           <span className={`bidi block font-semibold ${w.done ? "line-through" : ""}`} dir="auto">{workLabel(w, t)}</span>
-          <span className="bidi block truncate text-gray-500" dir="auto">{taskName(w.task, shows)}{showDate && w.date ? ` · ${dateLabel(w.date, false)}` : ""}</span>
+          <span className="bidi block truncate text-gray-500" dir="auto">{taskName(w.task, shows, t)}{showDate && w.date ? ` · ${dateLabel(w.date, false)}` : ""}</span>
         </span>
         {w.people.length > 0 && (
           <span className="flex shrink-0 -space-x-1.5 rtl:space-x-reverse">{w.people.slice(0, 3).map((p) => <Avatar key={p.id} person={p} size={18} />)}</span>

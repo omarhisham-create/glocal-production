@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useData } from "../lib/data";
-import { useI18n, type Key } from "../lib/i18n";
+import { useI18n, type Key, localTitle } from "../lib/i18n";
 import { useCanEdit } from "../lib/auth";
 import { STAGES, WORK_STAGES, type Brand, type Person, type Show, type Task } from "../lib/types";
 import * as act from "../lib/actions";
@@ -161,7 +161,7 @@ function VideoCard({ task, noPre = false }: { task: Task; noPre?: boolean }) {
     <li>
       <Link to={`/videos/${task.id}`} className="card block p-4 transition hover:-translate-y-0.5 hover:shadow-lg" data-testid="show-task">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="bidi min-w-0 flex-1 text-base font-bold" dir="auto">{task.title}</span>
+          <span className="bidi min-w-0 flex-1 text-base font-bold" dir="auto">{localTitle(task.title, t)}</span>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${due.tone === "late" && !isDone(task) ? "bg-sports-orange text-gray-950" : "bg-gray-900/5 dark:bg-white/10"}`}>
             {task.due_date ? `${t("goesOut")} ${dateLabel(task.due_date)}` : t("noPublishDate")}
           </span>

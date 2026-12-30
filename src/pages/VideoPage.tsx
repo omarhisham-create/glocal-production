@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useData } from "../lib/data";
 import { useCanEdit } from "../lib/auth";
-import { useI18n, type Key } from "../lib/i18n";
+import { useI18n, type Key, localTitle } from "../lib/i18n";
 import * as act from "../lib/actions";
 import { BRANDS, PRIORITIES, STAGES, WORK_STAGES, type Brand, type ChecklistItem, type Person, type Stage, type Task } from "../lib/types";
 import { Spinner } from "../lib/ui";
@@ -182,7 +182,7 @@ export default function VideoPage() {
       <header className={`rounded-3xl bg-gradient-to-br ${HEAD_BG[T.brand]} p-5 text-white shadow-lg ring-1 ring-white/15`}>
         <div className="bidi text-xs font-semibold uppercase tracking-wide opacity-80" dir="auto">{crumbs.join(" › ")}</div>
         <div className="mt-1 flex flex-wrap items-start gap-3">
-          <h1 className="bidi min-w-0 flex-1 text-2xl font-bold sm:text-3xl" dir="auto" data-testid="video-title">{T.title}</h1>
+          <h1 className="bidi min-w-0 flex-1 text-2xl font-bold sm:text-3xl" dir="auto" data-testid="video-title">{localTitle(T.title, t)}</h1>
           {canEdit && (
             <button className="rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold ring-1 ring-white/25 hover:bg-white/25" onClick={() => setEditing((v) => !v)} aria-expanded={editing} data-testid="edit-video">
               {editing ? t("doneEditing") : t("editDetails")}

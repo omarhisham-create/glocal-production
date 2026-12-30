@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { useAuth, useCanEdit } from "../lib/auth";
 import { useData } from "../lib/data";
-import { useI18n } from "../lib/i18n";
+import { useI18n, localTitle } from "../lib/i18n";
 import * as act from "../lib/actions";
 import { todayISO } from "../lib/planner";
 import type { VideoRequest } from "../lib/types";
@@ -83,7 +83,7 @@ export default function Requests() {
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
       {party > 0 && <Burst key={party} />}
       <section className="min-w-0 space-y-3">
         <div className="text-xs font-bold uppercase tracking-wider text-sports-orange">{t("fromPlatformHeads")}</div>
@@ -119,7 +119,7 @@ export default function Requests() {
           </>
         )}
       </section>
-      <aside className="space-y-3">
+      <aside className="min-w-0 space-y-3">
         <section className="card p-4" data-testid="galal-list">
           <h2 className="font-bold">{profile?.access === "approve" ? t("waitingYourOk") : t("askedOfGalal")}</h2>
           <p className="mb-2 text-xs text-gray-500">{t("galalRule")}</p>
@@ -131,7 +131,7 @@ export default function Requests() {
                 <li key={item.id}>
                   <button className="flex w-full items-center gap-2 text-start text-sm hover:underline" onClick={() => setOpenId(task.id)} data-testid="galal-row">
                     <span className={`h-2 w-2 shrink-0 rounded-full ${item.approval === "change" ? "bg-red-500" : "bg-sports-orange"}`} />
-                    <span className="bidi min-w-0 flex-1 truncate" dir="auto">{item.text} · {task.title}</span>
+                    <span className="bidi min-w-0 flex-1 truncate" dir="auto">{item.text} · {localTitle(task.title, t)}</span>
                     <span className="shrink-0 text-xs text-gray-500">{item.approval === "change" ? t("okChange") : t("okWaiting")}</span>
                   </button>
                 </li>
