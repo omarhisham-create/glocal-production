@@ -120,7 +120,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <div className="ms-auto flex items-center gap-1">
             {profile?.role === "viewer" && !head && (
               <span className="hidden rounded-md bg-white/60 px-2 py-1 text-xs text-gray-600 sm:inline dark:bg-white/10 dark:text-gray-300">
-                {t("readOnly")}
+                {t(profile.access === "approve" ? "approverBadge" : "readOnly")}
               </span>
             )}
             <LangButton />

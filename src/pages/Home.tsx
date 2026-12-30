@@ -11,7 +11,7 @@ import { BrandTag, Spinner } from "../lib/ui";
 import { STAGE_COLOR, fill, useDateLabel } from "../components/planner";
 import TaskDrawer from "../components/TaskDrawer";
 import WeekPlanner, { workLabel } from "../components/WeekPlanner";
-import { nowLine, workItems, type WorkItem } from "../lib/work";
+import { nowLine, taskName, workItems, type WorkItem } from "../lib/work";
 
 const CARD_BG: Record<string, string> = {
   glocal: "from-[#8c3a91] to-[#4e1f50]",
@@ -89,7 +89,7 @@ export default function Home() {
         )}
 
         <section>
-          <h2 className="mb-2 text-lg font-bold">{t("nextMoves")} <span className="text-xs font-normal text-gray-500">{t("nextMovesHint")}</span></h2>
+          <h2 className="mb-2 text-lg font-bold">{t("nextMoves")} <span className="text-xs font-normal text-gray-500">{t(canEdit ? "nextMovesHint" : "nextMovesHintView")}</span></h2>
           {moves.length === 0 ? (
             <div className="card p-4 text-sm text-gray-500">{t("allClear")}</div>
           ) : (
@@ -233,6 +233,7 @@ function MoveCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
 
 function WorkRow({ w, onOpen }: { w: WorkItem; onOpen: () => void }) {
   const { t } = useI18n();
+  const { shows } = useData();
   const dateLabel = useDateLabel();
   const late = w.date && w.date < todayISO();
   return (
@@ -241,7 +242,7 @@ function WorkRow({ w, onOpen }: { w: WorkItem; onOpen: () => void }) {
         <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: w.kind === "step" ? STAGE_COLOR.pre : w.kind === "shoot" ? STAGE_COLOR.production : STAGE_COLOR.post }} />
         <span className="min-w-0 flex-1">
           <span className="bidi block truncate text-sm font-medium" dir="auto">{workLabel(w, t)}</span>
-          <span className="bidi block truncate text-xs text-gray-500" dir="auto">{w.task.title}{w.item?.needs_approval && w.item.approval === "waiting" ? ` · ${t("okWaiting")}` : ""}</span>
+          <span className="bidi block truncate text-xs text-gray-500" dir="auto">{taskName(w.task, shows)}{w.item?.needs_approval && w.item.approval === "waiting" ? ` · ${t("okWaiting")}` : ""}</span>
         </span>
         {w.date && <span className={`shrink-0 text-xs font-semibold ${late ? "text-sports-orange" : "text-gray-500"}`}>{dateLabel(w.date, false)}</span>}
       </button>

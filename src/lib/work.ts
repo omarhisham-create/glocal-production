@@ -56,3 +56,9 @@ export function nowLine(task: Task, everyone: Person[]): { text: string | null; 
   const ids = new Set((next.step_people ?? []).map((s) => s.profile_id ?? s.crew_id));
   return { text: next.text, kind: "step", people: everyone.filter((p) => ids.has(p.id)), date: next.due_date };
 }
+
+/** A video's name with its program in front ("Business Class · Episode 2"), unless the title already says it. */
+export function taskName(task: Task, shows: { id: string; name: string }[]): string {
+  const show = shows.find((s) => s.id === task.show_id);
+  return show && !task.title.includes(show.name) ? `${show.name} · ${task.title}` : task.title;
+}
