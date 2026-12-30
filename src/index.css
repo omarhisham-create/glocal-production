@@ -142,3 +142,12 @@ html[dir="rtl"] .bidi {
 @media (prefers-reduced-motion: reduce) {
   .glow-hot { animation: none; }
 }
+
+/* Confetti burst (components/Burst.tsx) */
+@keyframes burst {
+  0% { transform: translate(0, 0) scale(0.4); opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translate(var(--bx), var(--by)) rotate(220deg) scale(1); opacity: 0; }
+}
+.burst-bit { animation: burst 900ms cubic-bezier(.2,.7,.3,1) forwards; }
+@media (prefers-reduced-motion: reduce) { .burst-bit { display: none; } }

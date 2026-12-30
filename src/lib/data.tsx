@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { supabase } from "./supabase";
-import type { Crew, Person, Profile, Show, Task, TaskTemplate } from "./types";
+import type { Crew, Idea, Person, Profile, Show, Task, TaskTemplate, VideoRequest } from "./types";
 
 interface DataState {
   shows: Show[];
@@ -8,6 +8,9 @@ interface DataState {
   people: Profile[];
   crew: Crew[];
   templates: TaskTemplate[];
+  requests: VideoRequest[];
+  /** Omar's ideas shelf (empty for everyone else). */
+  ideas: Idea[];
   /** Team members first, then crew, for "Who's on it". */
   everyone: Person[];
   loading: boolean;
@@ -23,6 +26,8 @@ const DataContext = createContext<DataState>({
   people: [],
   crew: [],
   templates: [],
+  requests: [],
+  ideas: [],
   everyone: [],
   loading: true,
   error: null,
@@ -36,32 +41,38 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [people, setPeople] = useState<Profile[]>([]);
   const [crew, setCrew] = useState<Crew[]>([]);
   const [templates, setTemplates] = useState<TaskTemplate[]>([]);
+  const [requests, setRequests] = useState<VideoRequest[]>([]);
+  const [ideas, setIdeas] = useState<Idea[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
 
   const reload = useCallback(async () => {
     const mySeq = ++seq.current;
-    const [s, t, p, c, tp] = await Promise.all([
+    const [s, t, p, c, tp, rq, id] = await Promise.all([
       supabase.from("shows").select("*").order("created_at"),
       supabase
         .from("tasks")
         .select(
-          "*, checklist_items(id, task_id, text, done, position, stage, assignee_profile_id, assignee_crew_id, due_date, days_before_due), task_links(id, task_id, url, title, position), task_assignees(profile_id), task_crew(crew_id), task_images(id, task_id, stage, path, name, width, height, created_at)",
+          "*, checklist_items(id, task_id, text, done, position, stage, assignee_profile_id, assignee_crew_id, due_date, days_before_due, needs_approval, approval, approval_note), task_links(id, task_id, url, title, position), task_assignees(profile_id), task_crew(crew_id), task_images(id, task_id, stage, path, name, width, height, created_at)",
         )
         .order("created_at"),
       supabase.from("profiles").select("*").order("created_at"),
       supabase.from("crew").select("*").order("name"),
       supabase.from("task_templates").select("*, template_steps(*)").order("position").order("created_at"),
+      supabase.from("video_requests").select("*").order("created_at"),
+      supabase.from("ideas").select("id, text, created_at").order("created_at", { ascending: false }),
     ]);
     if (mySeq !== seq.current) return; // a newer reload already finished
-    if (s.error || t.error || p.error || c.error || tp.error) {
-      setError((s.error ?? t.error ?? p.error ?? c.error ?? tp.error)!.message);
+    if (s.error || t.error || p.error || c.error || tp.error || rq.error || id.error) {
+      setError((s.error ?? t.error ?? p.error ?? c.error ?? tp.error ?? rq.error ?? id.error)!.message);
     } else {
       setError(null);
       setShows(s.data as Show[]);
       setPeople(p.data as Profile[]);
       setCrew(c.data as Crew[]);
+      setRequests(rq.data as VideoRequest[]);
+      setIdeas(id.data as Idea[]);
       setTemplates((tp.data as TaskTemplate[]).map((x) => ({ ...x, template_steps: [...x.template_steps].sort((a, b) => a.position - b.position) })));
       setTasks(
         (t.data as Task[]).map((task) => ({
@@ -96,6 +107,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "task_images" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "task_templates" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "template_steps" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "video_requests" }, schedule)
       .subscribe();
     const onFocus = () => reload();
     window.addEventListener("focus", onFocus);
@@ -115,13 +127,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const everyone = useMemo<Person[]>(
     () => [
       ...people.map((p) => ({ id: p.id, name: p.full_name || p.email.split("@")[0], crew: false })),
-      ...crew.map((c) => ({ id: c.id, name: c.name, crew: true })),
+      ...crew.filter((c) => !c.hiring).map((c) => ({ id: c.id, name: c.name, crew: true })),
     ],
     [people, crew],
   );
 
   return (
-    <DataContext.Provider value={{ shows, tasks, people, crew, templates, everyone, loading, error, reload, patchTask }}>
+    <DataContext.Provider value={{ shows, tasks, people, crew, templates, requests, ideas, everyone, loading, error, reload, patchTask }}>
       {children}
     </DataContext.Provider>
   );

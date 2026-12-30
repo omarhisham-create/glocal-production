@@ -124,7 +124,7 @@ npm run dev
 
 ### Tests
 
-With local Supabase and `npm run dev` running, and three users created (`omar@test.local` first so it becomes Admin, then `editor@test.local`, `viewer@test.local`, all with password `Passw0rd!`):
+With local Supabase and `npm run dev` running, and users created (`omar@test.local` first so it becomes Admin, then `editor@test.local`, `viewer@test.local`, and for 2.0 `shahenda@` (edit), `galal@` (approve), `hossieny@` (suggest), `maram@` (head, Sports), `sherif@` (head, Plus), all `@test.local` with password `Passw0rd!`):
 
 ```bash
 export SUPABASE_ANON_KEY=<local anon key>
@@ -132,6 +132,8 @@ node tests/permissions.test.mjs     # database permissions per role (75 checks)
 node tests/team-flow.mjs            # add member with temp password: typo check, copy box, first-sign-in password change
 node tests/e2e.mjs                  # real browser (77 checks): Focus, Production line, drag/arrows, task details, links, people, Arabic/RTL, dark mode, phone, viewer read-only
 node tests/auth-flows.local.mjs     # invite email, set password, magic link, remove member (uses local Mailpit)
+node tests/v2-permissions.test.mjs  # 2.0: platform managers see one platform, requests, Galal's OK, ideas, who's who (37 checks)
+node tests/v2-e2e.mjs               # 2.0 in a browser: request -> yes -> step with Galal's OK -> Omar's box, Arabic, phone
 ```
 
 Stack: React + TypeScript + Vite, Tailwind CSS, dnd-kit, Supabase (Postgres, Auth, Realtime, Edge Functions), vite-plugin-pwa. Fonts: Inter + IBM Plex Sans Arabic (self-hosted).
