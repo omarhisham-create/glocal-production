@@ -61,6 +61,18 @@ await p.getByTestId("add-episodes").click();
 ok((await p.locator("#ep-first").inputValue()) === "5", "Next batch starts at episode 5");
 ok((await p.getByTestId("ep-shooters").innerText()).includes("Shahenda") && (await p.getByTestId("ep-editors").innerText()).includes("Mona"), "It remembers who worked on the last episodes");
 
+// A Sports program shot one episode a week
+await p.goto(`${BASE}/shows/${process.env.SPORTS_SHOW}`);
+await p.getByTestId("add-episodes").click();
+await p.locator("#ep-count").fill("3");
+await p.locator("#ep-every").selectOption("7");
+await p.locator("#ep-shoot").fill("2027-01-07");
+await p.locator("#ep-gap").selectOption("3");
+ok((await p.getByTestId("episodes-preview").innerText()).includes("21"), "Weekly: preview shows shoots from Jan 7 to Jan 21");
+await p.getByTestId("episodes-save").click();
+await p.getByTestId("show-task").filter({ hasText: "Episode 3" }).waitFor();
+ok((await p.getByTestId("show-task").filter({ hasText: "Episode 3" }).innerText()).includes("21"), "Weekly: episode 3 is shot two weeks after episode 1");
+
 // The program form says ongoing
 await p.getByTestId("edit-show").click();
 ok(await p.getByTestId("show-ongoing").isChecked(), "Program form: Ongoing is chosen");
