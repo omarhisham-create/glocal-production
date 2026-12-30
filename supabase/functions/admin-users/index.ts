@@ -56,10 +56,10 @@ async function getRole(id: string): Promise<string | null> {
   return rows?.[0]?.role ?? null;
 }
 
-async function setProfileRole(id: string, role: string) {
+async function setProfile(id: string, fields: Record<string, unknown>) {
   await api(`/rest/v1/profiles?id=eq.${encodeURIComponent(id)}`, {
     method: "PATCH",
-    body: JSON.stringify({ role }),
+    body: JSON.stringify(fields),
   });
 }
 
@@ -72,7 +72,9 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const ROLES = ["admin", "editor", "viewer"];
+const ACCESS = ["admin", "edit", "approve", "suggest", "head"];
+const PLATFORMS = ["glocal", "glocal_sports", "glocal_plus"];
+const FROM_ROLE: Record<string, string> = { admin: "admin", editor: "edit", viewer: "suggest" };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -95,10 +97,15 @@ Deno.serve(async (req) => {
 
     if (action === "invite" || action === "create") {
       const email = String(body.email ?? "").trim().toLowerCase();
-      const role = String(body.role ?? "viewer");
+      // "who they are": access (+ platform for platform managers) and job title.
+      const access = String(body.access ?? FROM_ROLE[String(body.role ?? "viewer")] ?? "");
+      const platform = access === "head" ? String(body.platform ?? "") : null;
+      const title = String(body.title ?? "").trim().slice(0, 80) || null;
       const fullName = String(body.full_name ?? "").trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Invalid email" }, 400);
-      if (!ROLES.includes(role)) return json({ error: "Invalid role" }, 400);
+      if (!ACCESS.includes(access)) return json({ error: "Invalid access" }, 400);
+      if (access === "head" && !PLATFORMS.includes(platform ?? "")) return json({ error: "Pick a platform" }, 400);
+      const meta = { access, platform, title };
 
       let userId: string;
       if (action === "invite") {
@@ -109,17 +116,17 @@ Deno.serve(async (req) => {
         });
         userId = u.id;
         // Role is stored where users can't edit it.
-        await api(`/auth/v1/admin/users/${userId}`, { method: "PUT", body: JSON.stringify({ app_metadata: { role } }) });
+        await api(`/auth/v1/admin/users/${userId}`, { method: "PUT", body: JSON.stringify({ app_metadata: meta }) });
       } else {
         const password = String(body.password ?? "");
         if (password.length < 8) return json({ error: "Password must be at least 8 characters" }, 400);
         const u = await api(`/auth/v1/admin/users`, {
           method: "POST",
-          body: JSON.stringify({ email, password, email_confirm: true, app_metadata: { role }, user_metadata: { full_name: fullName, must_set_password: true } }),
+          body: JSON.stringify({ email, password, email_confirm: true, app_metadata: meta, user_metadata: { full_name: fullName, must_set_password: true } }),
         });
         userId = u.id;
       }
-      await setProfileRole(userId, role);
+      await setProfile(userId, { access, platform, title, ...(fullName ? { full_name: fullName } : {}) });
       return json({ ok: true, id: userId });
     }
 

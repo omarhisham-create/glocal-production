@@ -80,14 +80,17 @@ export default function Layout({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const head = profile?.access === "head";
   const links = [
-    { to: "/", label: t("focus"), end: true, icon: "M12 4a8 8 0 100 16 8 8 0 000-16zm0 5a3 3 0 100 6 3 3 0 000-6z" },
-    { to: "/line", label: t("line"), end: false, icon: "M3 12h18M6 8v8M12 8v8M18 8v8" },
-    { to: "/shows", label: t("shows"), end: false, icon: "M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zm5 4v6l5-3z" },
+    { to: "/", label: t("myDay"), end: true, icon: "M12 4a8 8 0 100 16 8 8 0 000-16zm0 5a3 3 0 100 6 3 3 0 000-6z" },
+    { to: "/network", label: t("network"), end: false, icon: "M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zm5 4v6l5-3z" },
+    head
+      ? { to: "/request", label: t("requestVideo"), end: false, icon: "M12 5v14M5 12h14" }
+      : { to: "/requests", label: t("requests"), end: false, icon: "M4 6h16M4 12h10M4 18h7M17 15l2 2 4-4" },
     ...(profile?.role === "admin"
       ? [
-          { to: "/templates", label: t("templates"), end: false, icon: "M5 4h14v16H5zM9 8h6M9 12h6M9 16h4" },
           { to: "/team", label: t("team"), end: false, icon: "M9 11a3 3 0 100-6 3 3 0 000 6zm8 0a2.5 2.5 0 100-5M3 20a6 6 0 0112 0m2 0a5 5 0 00-3-4.6" },
+          { to: "/templates", label: t("templates"), end: false, icon: "M5 4h14v16H5zM9 8h6M9 12h6M9 16h4" },
         ]
       : []),
   ];
@@ -115,7 +118,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="ms-auto flex items-center gap-1">
-            {profile?.role === "viewer" && (
+            {profile?.role === "viewer" && !head && (
               <span className="hidden rounded-md bg-white/60 px-2 py-1 text-xs text-gray-600 sm:inline dark:bg-white/10 dark:text-gray-300">
                 {t("readOnly")}
               </span>

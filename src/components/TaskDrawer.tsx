@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "../lib/data";
+import { useAuth } from "../lib/auth";
+import { Burst } from "./Burst";
 import { useI18n, type Key } from "../lib/i18n";
 import {
   BRANDS,
@@ -72,6 +74,7 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
   const [templateId, setTemplateId] = useState<string>("");
   const [templateTouched, setTemplateTouched] = useState(false);
   const [newDue, setNewDue] = useState<string | null>(null);
+  const [party, setParty] = useState(0);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
 
@@ -143,6 +146,7 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
   async function toggle(item: ChecklistItem) {
     if (!task) return;
     const done = !item.done;
+    if (done) setParty((n) => n + 1);
     // Steps drive the stage: finishing a stage moves the task on, unticking an earlier step brings it back.
     const to = stageAfterStep(task, item, done);
     patchTask(task.id, (x) => ({ ...x, ...(to ? { stage: to } : {}), checklist_items: x.checklist_items.map((i) => (i.id === item.id ? { ...i, done } : i)) }));
@@ -152,14 +156,29 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
     });
   }
 
-  async function assignStep(item: ChecklistItem, personId: string) {
+  async function assignStep(item: ChecklistItem, personId: string, newName?: string) {
     if (!task) return;
-    const p = everyone.find((x) => x.id === personId);
+    let p = everyone.find((x) => x.id === personId);
+    if (newName) {
+      // Someone new, without an account: added to the team's crew list.
+      try {
+        const c = await act.addCrew(newName);
+        p = { id: c.id, name: c.name, crew: true };
+      } catch (e) {
+        setError((e as Error).message);
+        return;
+      }
+    }
     const patch = { assignee_profile_id: p && !p.crew ? p.id : null, assignee_crew_id: p && p.crew ? p.id : null };
     setItems((list) => list.map((i) => (i.id === item.id ? { ...i, ...patch } : i)));
     await run(() => act.updateChecklistItem(item.id, patch));
     // Whoever does a step is on the task too.
     if (p && !isOn(p)) await togglePerson(p);
+  }
+
+  async function setApproval(item: ChecklistItem, needs_approval: boolean) {
+    setItems((list) => list.map((i) => (i.id === item.id ? { ...i, needs_approval, approval: needs_approval && i.done ? "waiting" : null } : i)));
+    await run(() => act.updateChecklistItem(item.id, { needs_approval }));
   }
 
   async function setStepDate(item: ChecklistItem, due_date: string | null) {
@@ -320,7 +339,8 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
                 data-testid="checklist-text"
               />
               <StepDate item={item} ro={ro} onPick={(d) => setStepDate(item, d)} />
-              <StepPerson item={item} ro={ro} onPick={(id) => assignStep(item, id)} />
+              <StepPerson item={item} ro={ro} onPick={(id, name) => assignStep(item, id, name)} />
+              <StepApproval item={item} ro={ro} onChange={(needs_approval) => setApproval(item, needs_approval)} onDecided={reload} />
               {!ro && (
                 <div className="flex shrink-0 items-center">
                   <button className="btn-ghost p-1" onClick={() => move(items, i, -1)} disabled={i === 0} aria-label={t("moveUp")} title={t("moveUp")}>
@@ -368,6 +388,7 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
 
   return (
     <Modal onClose={onClose} label={isNew ? t("newTask") : task!.title}>
+      {party > 0 && <Burst key={party} />}
       <div className="flex items-center gap-2 border-b border-gray-900/5 px-4 py-3 dark:border-white/10">
         {task ? <BrandTag brand={task.brand} /> : <h2 className="font-semibold">{t("newTask")}</h2>}
         {task?.show_id && <span className="bidi truncate text-sm text-gray-500 dark:text-gray-400" dir="auto">{shows.find((s) => s.id === task.show_id)?.name}</span>}
@@ -784,8 +805,10 @@ export default function TaskDrawer({ taskId, defaults, canEdit, onClose, onCreat
 }
 
 /** Who does this step: a small picker (team first, then people without an account). */
-function StepPerson({ item, ro, onPick }: { item: ChecklistItem; ro: boolean; onPick: (personId: string) => void }) {
+function StepPerson({ item, ro, onPick }: { item: ChecklistItem; ro: boolean; onPick: (personId: string, newName?: string) => void }) {
   const { t } = useI18n();
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
   const { everyone, tasks } = useData();
   const task = tasks.find((x) => x.id === item.task_id);
   const who = stepPerson(item, everyone);
@@ -800,6 +823,21 @@ function StepPerson({ item, ro, onPick }: { item: ChecklistItem; ro: boolean; on
   // People already on the task come first.
   const onTask = new Set(task ? taskPeople(task, everyone).map((p) => p.id) : []);
   const ordered = [...everyone.filter((p) => onTask.has(p.id)), ...everyone.filter((p) => !onTask.has(p.id))];
+  if (adding)
+    return (
+      <form
+        className="flex shrink-0 items-center gap-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim()) onPick("", name.trim());
+          setAdding(false);
+          setName("");
+        }}
+      >
+        <input autoFocus dir="auto" className="input bidi w-28 py-0.5 text-xs" placeholder={t("theirName")} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => !name.trim() && setAdding(false)} aria-label={t("someoneNew")} data-testid="step-person-new" />
+        <button className="btn-primary px-2 py-0.5 text-xs" type="submit">{t("add")}</button>
+      </form>
+    );
   return (
     <label className="relative flex shrink-0 items-center" title={who ? who.name : t("stepWho")}>
       {who ? (
@@ -812,7 +850,7 @@ function StepPerson({ item, ro, onPick }: { item: ChecklistItem; ro: boolean; on
       <select
         className="absolute inset-0 cursor-pointer opacity-0"
         value={item.assignee_profile_id ?? item.assignee_crew_id ?? ""}
-        onChange={(e) => onPick(e.target.value)}
+        onChange={(e) => (e.target.value === "__new" ? setAdding(true) : onPick(e.target.value))}
         aria-label={`${t("stepWho")}: ${item.text}`}
         data-testid="step-person-select"
       >
@@ -820,6 +858,7 @@ function StepPerson({ item, ro, onPick }: { item: ChecklistItem; ro: boolean; on
         {ordered.map((p) => (
           <option key={p.id} value={p.id}>{p.name}{p.crew ? ` (${t("noAccountShort")})` : ""}</option>
         ))}
+        <option value="__new">+ {t("someoneNew")}</option>
       </select>
     </label>
   );
@@ -868,6 +907,68 @@ function StepDate({ item, ro, onPick }: { item: ChecklistItem; ro: boolean; onPi
         onChange={(e) => onPick(e.target.value || null)}
         data-testid="step-date"
       />
+    </span>
+  );
+}
+
+/** The approving manager's OK on a step: a switch for editors, yes / ask for a change for the approver. */
+function StepApproval({ item, ro, onChange, onDecided }: { item: ChecklistItem; ro: boolean; onChange: (on: boolean) => void; onDecided: () => void }) {
+  const { t } = useI18n();
+  const { profile } = useAuth();
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const approver = profile?.access === "approve";
+  if (!item.needs_approval && ro) return null;
+  const chip =
+    !item.needs_approval ? null : item.approval === "waiting" ? (
+      <span className="rounded-full bg-sports-orange/90 px-2 py-0.5 text-[11px] font-bold text-gray-950" data-testid="step-ok-waiting">{t("okWaiting")}</span>
+    ) : item.approval === "yes" ? (
+      <span className="rounded-full bg-plus-teal/25 px-2 py-0.5 text-[11px] font-bold text-teal-800 dark:text-plus-teal" data-testid="step-ok-yes">{t("okYes")}</span>
+    ) : item.approval === "change" ? (
+      <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-bold text-red-700 dark:text-red-300" title={item.approval_note ?? ""} data-testid="step-ok-change">{t("okChange")}</span>
+    ) : (
+      <span className="rounded-full bg-gray-900/5 px-2 py-0.5 text-[11px] text-gray-600 dark:bg-white/10 dark:text-gray-300">{t("okNeeded")}</span>
+    );
+  async function decide(d: "yes" | "change") {
+    setErr(null);
+    try {
+      await act.decideStep(item.id, d, note);
+      setAsking(false);
+      setNote("");
+      onDecided();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  }
+  return (
+    <span className="flex shrink-0 flex-wrap items-center gap-1">
+      {chip}
+      {!ro && (
+        <button
+          type="button"
+          className={`rounded-lg px-1.5 py-0.5 text-[11px] font-semibold ${item.needs_approval ? "text-glocal dark:text-glocal-cyan" : "text-gray-400 hover:bg-gray-900/5 dark:hover:bg-white/10"}`}
+          aria-pressed={item.needs_approval}
+          onClick={() => onChange(!item.needs_approval)}
+          title={t("okToggle")}
+          data-testid="step-ok-toggle"
+        >
+          {item.needs_approval ? "✓ OK" : "+ OK"}
+        </button>
+      )}
+      {approver && item.approval === "waiting" && !asking && (
+        <>
+          <button type="button" className="btn-primary px-2 py-0.5 text-xs" onClick={() => decide("yes")} data-testid="step-approve">{t("approve")}</button>
+          <button type="button" className="btn-ghost px-2 py-0.5 text-xs" onClick={() => setAsking(true)} data-testid="step-ask-change">{t("askChange")}</button>
+        </>
+      )}
+      {asking && (
+        <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); decide("change"); }}>
+          <input autoFocus dir="auto" className="input bidi w-40 py-0.5 text-xs" placeholder={t("whatToChange")} value={note} onChange={(e) => setNote(e.target.value)} data-testid="step-change-note" />
+          <button className="btn-primary px-2 py-0.5 text-xs" type="submit">{t("send")}</button>
+        </form>
+      )}
+      {err && <span className="text-xs text-red-600">{err}</span>}
     </span>
   );
 }

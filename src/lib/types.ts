@@ -7,6 +7,11 @@ export type Lang = "en" | "ar";
 export type Stage = "pre" | "production" | "post" | "published";
 export type Priority = "now" | "soon" | "later";
 export type TaskKind = "production" | "simple";
+/** What someone can do: admin (Omar), edit the plan (Shahenda), approve (Galal), view and suggest (Hossieny), platform manager. */
+export type Access = "admin" | "edit" | "approve" | "suggest" | "head";
+export type Platform = Exclude<Brand, "general">;
+export type Approval = "waiting" | "yes" | "change";
+export type RequestStatus = "waiting" | "accepted" | "not_now";
 
 export interface Profile {
   id: string;
@@ -14,6 +19,10 @@ export interface Profile {
   full_name: string | null;
   role: Role;
   language: Lang;
+  title: string | null;
+  access: Access;
+  /** Platform managers only see this platform. */
+  platform: Platform | null;
   created_at: string;
 }
 
@@ -49,6 +58,35 @@ export interface TaskTemplate {
 export interface Crew {
   id: string;
   name: string;
+  title: string | null;
+  /** An open role, not hired yet. */
+  hiring: boolean;
+  created_at: string;
+}
+
+export interface VideoRequest {
+  id: string;
+  brand: Platform;
+  title: string;
+  format: ShowFormat;
+  show_id: string | null;
+  shoot_date: string | null;
+  publish_date: string | null;
+  notes: string;
+  script_path: string | null;
+  questions_path: string | null;
+  requested_by: string;
+  status: RequestStatus;
+  back_on: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  task_id: string | null;
+  created_at: string;
+}
+
+export interface Idea {
+  id: string;
+  text: string;
   created_at: string;
 }
 
@@ -82,6 +120,10 @@ export interface ChecklistItem {
   due_date: string | null;
   /** Set on steps made from a template: the date follows the task's due date. */
   days_before_due: number | null;
+  /** Needs the approving manager's OK (Galal) once it's ticked. */
+  needs_approval: boolean;
+  approval: Approval | null;
+  approval_note: string | null;
 }
 
 export interface TaskLink {
@@ -123,3 +165,5 @@ export const STAGES: Stage[] = ["pre", "production", "post", "published"];
 export const WORK_STAGES: Exclude<Stage, "published">[] = ["pre", "production", "post"];
 export const PRIORITIES: Priority[] = ["now", "soon", "later"];
 export const ROLES: Role[] = ["admin", "editor", "viewer"];
+export const PLATFORMS: Platform[] = ["glocal", "glocal_sports", "glocal_plus"];
+export const ACCESSES: Access[] = ["admin", "edit", "approve", "suggest", "head"];

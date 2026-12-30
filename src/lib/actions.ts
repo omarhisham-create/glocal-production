@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import type { Brand, Crew, Stage as StageT, TaskImage, ShowFormat, TaskTemplate, TemplateStep, Priority, Stage, TaskKind, TaskStatus } from "./types";
+import type { Access, Approval, Brand, Crew, Platform, Stage as StageT, TaskImage, ShowFormat, TaskTemplate, TemplateStep, Priority, Stage, TaskKind, TaskStatus } from "./types";
 
 // Thin wrappers around database writes. Permissions are enforced by the database;
 // these just surface errors.
@@ -44,7 +44,7 @@ export async function addChecklistItem(task_id: string, text: string, position: 
   check(await supabase.from("checklist_items").insert({ task_id, text, position, stage }));
 }
 
-export async function updateChecklistItem(id: string, patch: Partial<{ text: string; done: boolean; position: number; assignee_profile_id: string | null; assignee_crew_id: string | null; due_date: string | null; days_before_due: number | null }>) {
+export async function updateChecklistItem(id: string, patch: Partial<{ text: string; done: boolean; position: number; assignee_profile_id: string | null; assignee_crew_id: string | null; due_date: string | null; days_before_due: number | null; needs_approval: boolean }>) {
   check(await supabase.from("checklist_items").update(patch).eq("id", id));
 }
 
@@ -69,11 +69,11 @@ export async function removeAssignee(task_id: string, profile_id: string) {
 }
 
 /** Add someone without an account. Returns the existing entry if the name is already there. */
-export async function addCrew(name: string): Promise<Crew> {
+export async function addCrew(name: string, extra: { title?: string | null; hiring?: boolean } = {}): Promise<Crew> {
   const clean = name.trim().replace(/\s+/g, " ");
   const found = await supabase.from("crew").select("*").ilike("name", clean.replace(/[\\%_]/g, "\\$&")).maybeSingle();
   if (found.data) return found.data as Crew;
-  return check(await supabase.from("crew").insert({ name: clean }).select().single()).data as Crew;
+  return check(await supabase.from("crew").insert({ name: clean, ...extra }).select().single()).data as Crew;
 }
 
 export async function deleteCrew(id: string) {
@@ -211,4 +211,63 @@ export async function imageUrls(paths: string[]): Promise<Record<string, string>
     }
   }
   return out;
+}
+
+// ---------- 2.0: requests, approvals, ideas, team ----------
+export const REQUEST_BUCKET = "request-files";
+
+/** A platform manager asks for a video. Files go up first, under the asker's id. */
+export async function createRequest(
+  v: { brand: Platform; title: string; format: ShowFormat; show_id: string | null; shoot_date: string | null; publish_date: string | null; notes: string },
+  files: { script?: File | null; questions?: File | null },
+) {
+  const uid = (await supabase.auth.getUser()).data.user?.id;
+  if (!uid) throw new Error("Not signed in");
+  const up = async (f?: File | null) => {
+    if (!f) return null;
+    if (f.size > 10 * 1024 * 1024) throw new Error("File is over 10 MB");
+    const ext = (f.name.split(".").pop() ?? "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
+    const path = `${uid}/${crypto.randomUUID()}.${ext}`;
+    check(await supabase.storage.from(REQUEST_BUCKET).upload(path, f, { contentType: f.type || undefined }));
+    return path;
+  };
+  const script_path = await up(files.script);
+  const questions_path = await up(files.questions);
+  check(await supabase.from("video_requests").insert({ ...v, script_path, questions_path }));
+}
+
+export async function acceptRequest(id: string): Promise<string> {
+  const r = check(await supabase.rpc("accept_request", { req: id }));
+  return r.data as string;
+}
+
+export async function notNowRequest(id: string) {
+  check(await supabase.rpc("not_now_request", { req: id }));
+}
+
+export async function requestFileUrl(path: string): Promise<string> {
+  const r = await supabase.storage.from(REQUEST_BUCKET).createSignedUrl(path, 3600);
+  if (r.error) throw new Error(r.error.message);
+  return r.data.signedUrl;
+}
+
+/** Galal: yes, or ask for a change (with a note). */
+export async function decideStep(step: string, decision: Exclude<Approval, "waiting">, note?: string) {
+  check(await supabase.rpc("decide_step", { step, decision, note: note ?? null }));
+}
+
+export async function addIdea(text: string) {
+  check(await supabase.from("ideas").insert({ text }));
+}
+
+export async function deleteIdea(id: string) {
+  check(await supabase.from("ideas").delete().eq("id", id));
+}
+
+export async function updateProfile(id: string, patch: Partial<{ full_name: string | null; title: string | null; access: Access; platform: Platform | null }>) {
+  check(await supabase.from("profiles").update(patch).eq("id", id));
+}
+
+export async function updateCrew(id: string, patch: Partial<{ name: string; title: string | null; hiring: boolean }>) {
+  check(await supabase.from("crew").update(patch).eq("id", id));
 }
