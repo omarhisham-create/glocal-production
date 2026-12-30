@@ -4,7 +4,7 @@ import { useAuth } from "../lib/auth";
 import { useData } from "../lib/data";
 import { useI18n, type Key } from "../lib/i18n";
 import { addDays, todayISO } from "../lib/planner";
-import { WORK_COLOR, workItems, type WorkItem } from "../lib/work";
+import { WORK_COLOR, taskName, workItems, type WorkItem } from "../lib/work";
 import { Avatar, fill, useDateLabel } from "./planner";
 
 /** The work week, Sunday to Thursday. On Friday and Saturday it shows the week coming up. */
@@ -87,6 +87,7 @@ export default function WeekPlanner() {
 
 function Chip({ w, block = false, showDate = false }: { w: WorkItem; block?: boolean; showDate?: boolean }) {
   const { t } = useI18n();
+  const { shows } = useData();
   const dateLabel = useDateLabel();
   const to = `/videos/${w.task.id}${w.item ? `?step=${w.item.id}` : ""}`;
   return (
@@ -95,7 +96,7 @@ function Chip({ w, block = false, showDate = false }: { w: WorkItem; block?: boo
         <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: WORK_COLOR[w.kind] }} />
         <span className="min-w-0 flex-1">
           <span className={`bidi block font-semibold ${w.done ? "line-through" : ""}`} dir="auto">{workLabel(w, t)}</span>
-          <span className="bidi block truncate text-gray-500" dir="auto">{w.task.title}{showDate && w.date ? ` · ${dateLabel(w.date, false)}` : ""}</span>
+          <span className="bidi block truncate text-gray-500" dir="auto">{taskName(w.task, shows)}{showDate && w.date ? ` · ${dateLabel(w.date, false)}` : ""}</span>
         </span>
         {w.people.length > 0 && (
           <span className="flex shrink-0 -space-x-1.5 rtl:space-x-reverse">{w.people.slice(0, 3).map((p) => <Avatar key={p.id} person={p} size={18} />)}</span>
