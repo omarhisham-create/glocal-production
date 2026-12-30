@@ -105,6 +105,8 @@ export interface Show {
   format: ShowFormat;
   status: ShowStatus;
   description: string | null;
+  /** Ongoing (episodes, set up once) or a one-time project. */
+  ongoing: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -165,6 +167,8 @@ export interface Task {
   production_due: string | null;
   post_due: string | null;
   notes: string;
+  /** The hidden task that holds an ongoing program's setup steps. */
+  is_setup: boolean;
   created_at: string;
   updated_at: string;
   checklist_items: ChecklistItem[];

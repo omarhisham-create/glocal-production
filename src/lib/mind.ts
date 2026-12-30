@@ -57,7 +57,7 @@ export function parseMind(text: string, shows: Show[], tasks: Task[], today = to
   if (!show) return { kind: "idea", text: text.trim() };
   const action = ACTIONS.find(([re]) => re.test(s))?.[1] ?? "shoot";
   // The next video of that program that isn't published yet.
-  const task = tasks.filter((t) => t.show_id === show.id && !isDone(t)).sort((a, b) => a.created_at.localeCompare(b.created_at))[0] ?? null;
+  const task = tasks.filter((t) => t.show_id === show.id && !t.is_setup && !isDone(t)).sort((a, b) => a.created_at.localeCompare(b.created_at))[0] ?? null;
   const date = dayFrom(text, today);
   if (!date) return { kind: "needDay", show, task, action };
   return { kind: "plan", show, task, action, date };

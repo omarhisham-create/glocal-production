@@ -133,8 +133,13 @@ export function stageAfterStep(t: Task, item: ChecklistItem, done: boolean): Sta
   const at = STAGES.indexOf(s);
   if (!done) return at < cur ? s : null;
   // Only Pre-production has steps; Shooting and Post are marked done by hand.
-  if (s !== t.stage || t.stage !== "pre") return null;
+  if (s !== t.stage || t.stage !== "pre" || t.is_setup) return null;
   const list = t.checklist_items.filter((i) => (i.stage ?? "pre") === s);
   const allDone = list.length > 0 && list.every((i) => (i.id === item.id ? done : i.done));
   return allDone ? nextStage(s) : null;
+}
+
+/** Episodes of an ongoing program have no Pre-production of their own (the program was set up once). */
+export function skipsPre(t: Task, ongoing: boolean | undefined): boolean {
+  return !!ongoing && t.kind === "production" && t.stage !== "pre" && !t.checklist_items.some((i) => (i.stage ?? "pre") === "pre");
 }

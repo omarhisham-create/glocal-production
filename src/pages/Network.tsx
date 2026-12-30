@@ -150,7 +150,7 @@ function Row({ title, stage, step, who, due }: { title: string; stage: Task["sta
 function ProgramRow({ show }: { show: Show }) {
   const { tasks, everyone } = useData();
   const { t } = useI18n();
-  const cur = tasks.filter((x) => x.show_id === show.id && !isDone(x)).sort((a, b) => (focusDate(a) ?? "9999").localeCompare(focusDate(b) ?? "9999"))[0];
+  const cur = tasks.filter((x) => x.show_id === show.id && !x.is_setup && !isDone(x)).sort((a, b) => (focusDate(a) ?? "9999").localeCompare(focusDate(b) ?? "9999"))[0];
   const now = cur ? nowLine(cur, everyone) : null;
   const who = now?.people.length ? now.people.map((p) => p.name).join(", ") : cur ? taskPeople(cur, everyone).map((p) => p.name).join(", ") : "";
   const what = now?.kind === "step" ? now.text : now?.kind === "shoot" ? t("stage_production") : now?.kind === "post" ? t("stage_post") : null;
