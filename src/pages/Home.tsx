@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth, useCanEdit } from "../lib/auth";
 import { useData } from "../lib/data";
-import { useI18n, type Key } from "../lib/i18n";
+import { useI18n, type Key, localTitle } from "../lib/i18n";
 import * as act from "../lib/actions";
 import { actionField, parseMind, type MindResult } from "../lib/mind";
 import { addDays, byUrgency, daysUntil, focusDate, isDone, todayISO } from "../lib/planner";
@@ -213,7 +213,7 @@ function MoveCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
         <span className="text-sm opacity-90">{days === null ? t("noDate") : days < 0 ? t("daysLate") : days === 1 ? t("dayLeft") : t("daysLeft")}</span>
       </div>
       {show && <div className="bidi mt-1 text-xs opacity-80" dir="auto">{show.name}</div>}
-      <div className="bidi mt-2 font-bold leading-snug" dir="auto">{task.title}</div>
+      <div className="bidi mt-2 font-bold leading-snug" dir="auto">{localTitle(task.title, t)}</div>
       <div className="bidi mt-0.5 truncate text-xs opacity-85" dir="auto">
         {now.kind
           ? `${t("next")}: ${now.kind === "step" ? now.text : t(now.kind === "shoot" ? "stage_production" : "stage_post")}${now.people.length ? ` · ${now.people.map((p) => p.name).join(", ")}` : ""}${now.date ? ` · ${dateLabel(now.date, false)}` : ""}`
@@ -242,7 +242,7 @@ function WorkRow({ w, onOpen }: { w: WorkItem; onOpen: () => void }) {
         <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: w.kind === "step" ? STAGE_COLOR.pre : w.kind === "shoot" ? STAGE_COLOR.production : STAGE_COLOR.post }} />
         <span className="min-w-0 flex-1">
           <span className="bidi block truncate text-sm font-medium" dir="auto">{workLabel(w, t)}</span>
-          <span className="bidi block truncate text-xs text-gray-500" dir="auto">{taskName(w.task, shows)}{w.item?.needs_approval && w.item.approval === "waiting" ? ` · ${t("okWaiting")}` : ""}</span>
+          <span className="bidi block truncate text-xs text-gray-500" dir="auto">{taskName(w.task, shows, t)}{w.item?.needs_approval && w.item.approval === "waiting" ? ` · ${t("okWaiting")}` : ""}</span>
         </span>
         {w.date && <span className={`shrink-0 text-xs font-semibold ${late ? "text-sports-orange" : "text-gray-500"}`}>{dateLabel(w.date, false)}</span>}
       </button>
@@ -260,7 +260,7 @@ function StepRow({ task, item, onOpen }: { task: Task; item: ChecklistItem; onOp
         <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: STAGE_COLOR[item.stage ?? "pre"] }} />
         <span className="min-w-0 flex-1">
           <span className="bidi block truncate text-sm font-medium" dir="auto">{item.text}</span>
-          <span className="bidi block truncate text-xs text-gray-500" dir="auto">{task.title}{item.needs_approval && item.approval === "waiting" ? ` · ${t("okWaiting")}` : ""}</span>
+          <span className="bidi block truncate text-xs text-gray-500" dir="auto">{localTitle(task.title, t)}{item.needs_approval && item.approval === "waiting" ? ` · ${t("okWaiting")}` : ""}</span>
         </span>
         {item.due_date && <span className={`shrink-0 text-xs font-semibold ${late ? "text-sports-orange" : "text-gray-500"}`}>{dateLabel(item.due_date, false)}</span>}
       </button>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth, useCanEdit } from "../lib/auth";
 import { useData } from "../lib/data";
-import { useI18n, type Key } from "../lib/i18n";
+import { useI18n, type Key, localTitle } from "../lib/i18n";
 import { focusDate, isDone } from "../lib/planner";
 import { nowLine } from "../lib/work";
 import { PLATFORMS, type Platform, type Show, type Task } from "../lib/types";
@@ -157,7 +157,7 @@ function ProgramRow({ show }: { show: Show }) {
   return (
     <li>
       <Link to={`/shows/${show.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-black/20 px-4 py-3 ring-1 ring-white/10 hover:bg-black/30" data-testid="program-row">
-        <Row title={show.name} stage={cur?.kind === "production" ? cur.stage : null} step={cur ? (what ? `${what} · ${cur.title}` : cur.title) : t("nothingInProgress")} who={who} due={cur ? now?.date ?? focusDate(cur) : null} />
+        <Row title={show.name} stage={cur?.kind === "production" ? cur.stage : null} step={cur ? (what ? `${what} · ${localTitle(cur.title, t)}` : localTitle(cur.title, t)) : t("nothingInProgress")} who={who} due={cur ? now?.date ?? focusDate(cur) : null} />
       </Link>
     </li>
   );
@@ -172,7 +172,7 @@ function VideoRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
   return (
     <li>
       <button onClick={onOpen} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-black/20 px-4 py-3 text-start ring-1 ring-white/10 hover:bg-black/30" data-testid="video-row">
-        <Row title={task.title} stage={task.kind === "production" ? task.stage : null} step={what} who={who} due={now.date ?? focusDate(task)} />
+        <Row title={localTitle(task.title, t)} stage={task.kind === "production" ? task.stage : null} step={what} who={who} due={now.date ?? focusDate(task)} />
       </button>
     </li>
   );

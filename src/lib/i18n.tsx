@@ -741,7 +741,7 @@ const ar: Dict = {
   stageDone: "تمّت",
   stageAutoHint: "بتنتقل للتصوير لوحدها لما كل الخطوات تخلص",
   stepNobody: "لا أحد",
-  noAccountShort: "بدون حساب",
+  noAccountShort: "من غير أكاونت",
   noAccount: "بدون حساب: لا يمكنه تسجيل الدخول",
   forgetCrew: "إزالة {name} من القائمة",
   confirmForgetCrew: "إزالة {name} من القائمة؟ سيتم حذفه من كل المهام.",
@@ -1026,4 +1026,13 @@ export function initialLang(): Lang {
   } catch {
     return "en";
   }
+}
+
+/** Titles the app writes itself ("Episode 3", "Setup · X") shown in the reader's language. */
+export function localTitle(title: string, t: (k: Key) => string): string {
+  const ep = /^(?:Episode|حلقة)\s+(\d+)$/.exec(title);
+  if (ep) return `${t("episode")} ${ep[1]}`;
+  const su = /^(?:Setup|التجهيز) · (.+)$/.exec(title);
+  if (su) return `${t("setupTitle")} · ${su[1]}`;
+  return title;
 }

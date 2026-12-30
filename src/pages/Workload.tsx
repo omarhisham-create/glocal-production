@@ -54,7 +54,7 @@ export default function Workload() {
                   <Link to={`/videos/${w.task.id}${w.item ? `?step=${w.item.id}` : ""}`} className="flex items-center gap-2 rounded-lg px-1 py-1 text-sm hover:bg-white/60 dark:hover:bg-white/5">
                     <span className="min-w-0 flex-1">
                       <span className="bidi block truncate font-medium" dir="auto">{workLabel(w, t)}</span>
-                      <span className="bidi block truncate text-xs text-gray-500" dir="auto">{taskName(w.task, shows)}</span>
+                      <span className="bidi block truncate text-xs text-gray-500" dir="auto">{taskName(w.task, shows, t)}</span>
                     </span>
                     <span className={`shrink-0 text-xs font-semibold ${w.date && w.date < today ? "text-red-600 dark:text-red-400" : "text-gray-500"}`}>{w.date ? dateLabel(w.date, false) : t("noDate")}</span>
                   </Link>
