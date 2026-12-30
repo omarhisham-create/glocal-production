@@ -5,11 +5,13 @@ import { useData } from "../lib/data";
 import { useI18n, type Key } from "../lib/i18n";
 import * as act from "../lib/actions";
 import { actionField, parseMind, type MindResult } from "../lib/mind";
-import { addDays, byUrgency, daysUntil, focusDate, isDone, nextStep, todayISO } from "../lib/planner";
-import type { ChecklistItem, Person, Task } from "../lib/types";
+import { addDays, byUrgency, daysUntil, focusDate, isDone, todayISO } from "../lib/planner";
+import type { ChecklistItem, Task } from "../lib/types";
 import { BrandTag, Spinner } from "../lib/ui";
-import { Avatar, STAGE_COLOR, fill, stepPerson, useDateLabel } from "../components/planner";
+import { STAGE_COLOR, fill, useDateLabel } from "../components/planner";
 import TaskDrawer from "../components/TaskDrawer";
+import WeekPlanner, { workLabel } from "../components/WeekPlanner";
+import { nowLine, workItems, type WorkItem } from "../lib/work";
 
 const CARD_BG: Record<string, string> = {
   glocal: "from-[#8c3a91] to-[#4e1f50]",
@@ -22,7 +24,7 @@ export default function Home() {
   const { t } = useI18n();
   const { profile } = useAuth();
   const canEdit = useCanEdit();
-  const { tasks, people, requests, loading } = useData();
+  const { tasks, people, requests, everyone, loading } = useData();
   const [openId, setDrawer] = useState<string | null | undefined>(undefined);
   const goTo = useNavigate();
   // A video opens on its own page; the drawer is only for making a new one.
@@ -34,12 +36,13 @@ export default function Home() {
   const isApprover = me.access === "approve";
 
   const open = useMemo(() => tasks.filter((x) => !isDone(x)), [tasks]);
+  // Everything on my plate: steps, shoots and post-production I'm on.
   const mySteps = useMemo(
     () =>
-      open
-        .flatMap((task) => task.checklist_items.filter((i) => !i.done && i.assignee_profile_id === me.id).map((i) => ({ task, item: i })))
-        .sort((a, b) => (a.item.due_date ?? "9999").localeCompare(b.item.due_date ?? "9999")),
-    [open, me.id],
+      workItems(open, everyone)
+        .filter((w) => !w.done && w.kind !== "out" && w.people.some((p) => p.id === me.id))
+        .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999")),
+    [open, everyone, me.id],
   );
   // Next moves: my own work first, then (for Omar and Shahenda) the most urgent of the rest.
   const moves = useMemo(() => {
@@ -56,17 +59,6 @@ export default function Home() {
   );
   const waitingYes = requests.filter((r) => r.status === "waiting" || (r.status === "not_now" && (r.back_on ?? "") <= today));
   const myRequests = requests.filter((r) => r.requested_by === me.id).slice().reverse();
-
-  // This week: steps with a date from today to 6 days on, plus late ones.
-  const week = useMemo(() => {
-    const end = addDays(today, 6);
-    const all = tasks.flatMap((x) => x.checklist_items).filter((i) => i.due_date && i.due_date <= end);
-    return {
-      done: all.filter((i) => i.done && i.due_date! >= today).length,
-      onTrack: all.filter((i) => !i.done && i.due_date! >= today).length,
-      late: all.filter((i) => !i.done && i.due_date! < today).length,
-    };
-  }, [tasks, today]);
 
   if (loading) return <Spinner />;
 
@@ -109,6 +101,8 @@ export default function Home() {
           )}
         </section>
 
+        <WeekPlanner />
+
         {(mySteps.length > 0 || isHead) && (
           <section className="card p-4">
             <h2 className="mb-2 font-bold">{t("askedOfYou")}</h2>
@@ -116,8 +110,8 @@ export default function Home() {
               <p className="text-sm text-gray-500">{t("nothingAsked")}</p>
             ) : (
               <ul className="space-y-1">
-                {mySteps.slice(0, 8).map(({ task, item }) => (
-                  <StepRow key={item.id} task={task} item={item} onOpen={() => goTo(`/videos/${task.id}?step=${item.id}`)} />
+                {mySteps.slice(0, 8).map((w) => (
+                  <WorkRow key={w.key} w={w} onOpen={() => goTo(`/videos/${w.task.id}${w.item ? `?step=${w.item.id}` : ""}`)} />
                 ))}
               </ul>
             )}
@@ -141,17 +135,6 @@ export default function Home() {
       </div>
 
       <aside className="space-y-4">
-        {!isHead && (
-          <section className="card p-4">
-            <div className="mb-2 flex items-baseline"><h2 className="font-bold">{t("thisWeek")}</h2></div>
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <Stat n={week.done} label={t("statDone")} tone="text-plus-teal" />
-              <Stat n={week.onTrack} label={t("statOnTrack")} tone="text-glocal-cyan" />
-              <Stat n={week.late} label={t("statLate")} tone="text-sports-orange" />
-            </div>
-          </section>
-        )}
-
         {canEdit && (
           <section className="card p-4" data-testid="home-waiting-yes">
             <div className="mb-2 flex items-baseline">
@@ -197,7 +180,6 @@ export default function Home() {
           </section>
         )}
 
-        {!isHead && <WhoHasWhat onOpen={(id) => setOpenId(id)} />}
       </aside>
 
       {openId !== undefined && <TaskDrawer taskId={openId} canEdit={canEdit} onClose={() => setDrawer(undefined as never)} onCreated={(id) => setOpenId(id)} />}
@@ -210,23 +192,14 @@ function nameOf(people: { id: string; full_name: string | null; email: string }[
   return p ? p.full_name || p.email.split("@")[0] : "";
 }
 
-function Stat({ n, label, tone }: { n: number; label: string; tone: string }) {
-  return (
-    <div className="rounded-xl bg-gray-900/5 py-2 dark:bg-white/5">
-      <div className={`text-2xl font-extrabold ${tone}`}>{n}</div>
-      <div className="text-[11px] text-gray-500 dark:text-gray-400">{label}</div>
-    </div>
-  );
-}
-
 function MoveCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
   const { t } = useI18n();
-  const { shows } = useData();
+  const { shows, everyone } = useData();
   const dateLabel = useDateLabel();
   const d = focusDate(task);
   const days = d ? daysUntil(d) : null;
-  const step = nextStep(task);
-  const items = task.kind === "production" ? task.checklist_items.filter((i) => (i.stage ?? "pre") === task.stage) : task.checklist_items;
+  const now = nowLine(task, everyone);
+  const items = task.kind === "production" ? (task.stage === "pre" ? task.checklist_items.filter((i) => (i.stage ?? "pre") === "pre") : []) : task.checklist_items;
   const done = items.filter((i) => i.done).length;
   const show = shows.find((s) => s.id === task.show_id);
   return (
@@ -242,7 +215,9 @@ function MoveCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
       {show && <div className="bidi mt-1 text-xs opacity-80" dir="auto">{show.name}</div>}
       <div className="bidi mt-2 font-bold leading-snug" dir="auto">{task.title}</div>
       <div className="bidi mt-0.5 truncate text-xs opacity-85" dir="auto">
-        {step ? `${t("next")}: ${step.text}${step.due_date ? ` · ${dateLabel(step.due_date, false)}` : ""}` : task.kind === "production" ? t(`stage_${task.stage}` as Key) : ""}
+        {now.kind
+          ? `${t("next")}: ${now.kind === "step" ? now.text : t(now.kind === "shoot" ? "stage_production" : "stage_post")}${now.people.length ? ` · ${now.people.map((p) => p.name).join(", ")}` : ""}${now.date ? ` · ${dateLabel(now.date, false)}` : ""}`
+          : task.kind === "production" ? t(`stage_${task.stage}` as Key) : ""}
       </div>
       {items.length > 0 && (
         <div className="mt-3 flex items-center gap-2 text-xs">
@@ -253,6 +228,24 @@ function MoveCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
         </div>
       )}
     </button>
+  );
+}
+
+function WorkRow({ w, onOpen }: { w: WorkItem; onOpen: () => void }) {
+  const { t } = useI18n();
+  const dateLabel = useDateLabel();
+  const late = w.date && w.date < todayISO();
+  return (
+    <li>
+      <button onClick={onOpen} className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-start hover:bg-white/60 dark:hover:bg-white/5" data-testid="asked-row">
+        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: w.kind === "step" ? STAGE_COLOR.pre : w.kind === "shoot" ? STAGE_COLOR.production : STAGE_COLOR.post }} />
+        <span className="min-w-0 flex-1">
+          <span className="bidi block truncate text-sm font-medium" dir="auto">{workLabel(w, t)}</span>
+          <span className="bidi block truncate text-xs text-gray-500" dir="auto">{w.task.title}{w.item?.needs_approval && w.item.approval === "waiting" ? ` · ${t("okWaiting")}` : ""}</span>
+        </span>
+        {w.date && <span className={`shrink-0 text-xs font-semibold ${late ? "text-sports-orange" : "text-gray-500"}`}>{dateLabel(w.date, false)}</span>}
+      </button>
+    </li>
   );
 }
 
@@ -271,64 +264,6 @@ function StepRow({ task, item, onOpen }: { task: Task; item: ChecklistItem; onOp
         {item.due_date && <span className={`shrink-0 text-xs font-semibold ${late ? "text-sports-orange" : "text-gray-500"}`}>{dateLabel(item.due_date, false)}</span>}
       </button>
     </li>
-  );
-}
-
-/** Everyone, what they have on, and what's asked of them. Tap a name to see it all. */
-function WhoHasWhat({ onOpen }: { onOpen: (taskId: string) => void }) {
-  const { t } = useI18n();
-  const { tasks, everyone, people, crew, requests } = useData();
-  const [openP, setOpenP] = useState<string | null>(null);
-  const dateLabel = useDateLabel();
-  const today = todayISO();
-  const rows = everyone.map((p: Person) => {
-    const steps = tasks
-      .filter((x) => !isDone(x))
-      .flatMap((task) => task.checklist_items.filter((i) => !i.done && stepPerson(i, everyone)?.id === p.id).map((i) => ({ task, item: i })))
-      .sort((a, b) => (a.item.due_date ?? "9999").localeCompare(b.item.due_date ?? "9999"));
-    const prof = people.find((x) => x.id === p.id);
-    const title = prof?.title ?? crew.find((c) => c.id === p.id)?.title ?? (p.crew ? t("noAccountShort") : "");
-    const asked = prof?.access === "approve" ? tasks.flatMap((x) => x.checklist_items).filter((i) => i.needs_approval && i.approval === "waiting").length : 0;
-    const reqs = prof?.access === "head" ? requests.filter((r) => r.requested_by === p.id && r.status !== "accepted").length : 0;
-    return { p, steps, title, asked, reqs, late: steps.filter((s) => s.item.due_date && s.item.due_date < today).length };
-  });
-  const max = Math.max(1, ...rows.map((r) => r.steps.length));
-  return (
-    <section className="card p-4" data-testid="who-has-what">
-      <h2 className="mb-2 font-bold">{t("whoHasWhat")} <span className="text-xs font-normal text-gray-500">{t("whoHasWhatHint")}</span></h2>
-      <ul className="space-y-1">
-        {rows.map((r) => (
-          <li key={r.p.id}>
-            <button className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-start hover:bg-white/60 dark:hover:bg-white/5" onClick={() => setOpenP(openP === r.p.id ? null : r.p.id)} aria-expanded={openP === r.p.id} data-testid="who-row">
-              <Avatar person={r.p} size={30} />
-              <span className="min-w-0 flex-1">
-                <span className="bidi block truncate text-sm font-semibold" dir="auto">{r.p.name} <span className="text-xs font-normal text-gray-500">{r.title}</span></span>
-                <span className="bidi block truncate text-xs text-gray-500" dir="auto">
-                  {r.asked ? fill(t("whoAskedOk"), { n: r.asked }) : r.steps[0] ? r.steps[0].item.text : r.reqs ? fill(t("whoRequests"), { n: r.reqs }) : t("whoFree")}
-                </span>
-              </span>
-              <span className="h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-gray-900/10 dark:bg-white/10">
-                <span className={`block h-full rounded-full ${r.late ? "bg-sports-orange" : "bg-glocal-cyan"}`} style={{ width: `${(r.steps.length / max) * 100}%` }} />
-              </span>
-              <span className="w-4 shrink-0 text-end text-xs tabular-nums text-gray-500">{r.steps.length}</span>
-            </button>
-            {openP === r.p.id && (
-              <ul className="mb-1 ms-10 space-y-0.5 border-s border-gray-900/10 ps-2 dark:border-white/10">
-                {r.steps.length === 0 && <li className="text-xs text-gray-500">{t("whoFree")}</li>}
-                {r.steps.map(({ task, item }) => (
-                  <li key={item.id}>
-                    <button className="flex w-full gap-2 py-0.5 text-start text-xs hover:underline" onClick={() => onOpen(task.id)}>
-                      <span className="bidi min-w-0 flex-1 truncate" dir="auto">{item.text} · {task.title}</span>
-                      {item.due_date && <span className={item.due_date < today ? "text-sports-orange" : "text-gray-500"}>{dateLabel(item.due_date, false)}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 

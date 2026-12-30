@@ -4,10 +4,11 @@ import { supabase } from "../lib/supabase";
 import { useData } from "../lib/data";
 import { useI18n, type Key } from "../lib/i18n";
 import { useCanEdit } from "../lib/auth";
-import { STAGES, type Brand, type Task } from "../lib/types";
+import { STAGES, WORK_STAGES, type Brand, type Task } from "../lib/types";
 import { Spinner } from "../lib/ui";
-import { isDone, nextStep } from "../lib/planner";
-import { Avatar, STAGE_COLOR, fill, stepPerson, useDateLabel, useDueText } from "../components/planner";
+import { isDone } from "../lib/planner";
+import { nowLine } from "../lib/work";
+import { Avatar, STAGE_COLOR, fill, useDateLabel, useDueText } from "../components/planner";
 import ShowForm from "../components/ShowForm";
 import TaskDrawer from "../components/TaskDrawer";
 
@@ -128,8 +129,7 @@ function VideoCard({ task }: { task: Task }) {
   const { everyone } = useData();
   const dateLabel = useDateLabel();
   const dueText = useDueText();
-  const step = nextStep(task);
-  const who = step ? stepPerson(step, everyone) : undefined;
+  const now = nowLine(task, everyone);
   const due = dueText(task.due_date);
   const staged = task.kind === "production";
   const cur = STAGES.indexOf(task.stage);
@@ -143,14 +143,14 @@ function VideoCard({ task }: { task: Task }) {
           </span>
         </div>
         {staged && (
-          <div className="mt-3 grid grid-cols-4 gap-1.5" aria-label={t(`stage_${task.stage}` as Key)}>
-            {STAGES.map((s, i) => {
-              const items = task.checklist_items.filter((x) => (x.stage ?? "pre") === s);
+          <div className="mt-3 grid grid-cols-3 gap-1.5" aria-label={t(`stage_${task.stage}` as Key)}>
+            {WORK_STAGES.map((s, i) => {
+              const items = s === "pre" ? task.checklist_items.filter((x) => (x.stage ?? "pre") === s) : [];
               const n = items.filter((x) => x.done).length;
               return (
                 <div key={s}>
                   <span className="block h-1.5 overflow-hidden rounded-full bg-gray-900/10 dark:bg-white/10">
-                    <span className="block h-full rounded-full" style={{ width: i < cur ? "100%" : i === cur ? `${items.length ? (100 * n) / items.length : 8}%` : "0%", background: STAGE_COLOR[s] }} />
+                    <span className="block h-full rounded-full" style={{ width: i < cur ? "100%" : i === cur ? `${items.length ? (100 * n) / items.length : 15}%` : "0%", background: STAGE_COLOR[s] }} />
                   </span>
                   <span className={`mt-1 block truncate text-[11px] ${i === cur ? "font-bold" : "text-gray-500 dark:text-gray-400"}`}>{t(`stage_${s}` as Key)}</span>
                 </div>
@@ -159,15 +159,15 @@ function VideoCard({ task }: { task: Task }) {
           </div>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          {step ? (
+          {now.kind ? (
             <>
               <span className="text-gray-500 dark:text-gray-400">{t("nextLabel")}</span>
-              <span className="bidi font-medium" dir="auto">{step.text}</span>
-              <span className="flex items-center gap-1">{who ? <><Avatar person={who} size={20} /><span className="bidi" dir="auto">{who.name}</span></> : <span className="text-gray-400">{t("nobodyYet")}</span>}</span>
-              <span className={step.due_date && dueText(step.due_date).tone === "late" ? "font-semibold text-red-600 dark:text-red-400" : "text-gray-600 dark:text-gray-300"}>{step.due_date ? dateLabel(step.due_date) : t("noDate")}</span>
+              <span className="bidi font-medium" dir="auto">{now.kind === "step" ? now.text : t(now.kind === "shoot" ? "stage_production" : "stage_post")}</span>
+              <span className="flex items-center gap-1">{now.people.length ? now.people.map((p) => <span key={p.id} className="flex items-center gap-1"><Avatar person={p} size={20} /><span className="bidi" dir="auto">{p.name}</span></span>) : <span className="text-gray-400">{t("nobodyYet")}</span>}</span>
+              <span className={now.date && dueText(now.date).tone === "late" ? "font-semibold text-red-600 dark:text-red-400" : "text-gray-600 dark:text-gray-300"}>{now.date ? dateLabel(now.date) : t("noDate")}</span>
             </>
           ) : (
-            <span className="text-gray-500 dark:text-gray-400">{isDone(task) ? `✓ ${t("stage_published")}` : t("noStepsInStage")}</span>
+            <span className="text-gray-500 dark:text-gray-400">{isDone(task) ? `✓ ${t("videoDone")}` : t("noStepsInStage")}</span>
           )}
         </div>
       </Link>

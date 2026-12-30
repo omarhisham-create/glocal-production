@@ -3,10 +3,11 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth, useCanEdit } from "../lib/auth";
 import { useData } from "../lib/data";
 import { useI18n, type Key } from "../lib/i18n";
-import { focusDate, isDone, nextStep } from "../lib/planner";
+import { focusDate, isDone } from "../lib/planner";
+import { nowLine } from "../lib/work";
 import { PLATFORMS, type Platform, type Show, type Task } from "../lib/types";
 import { Spinner } from "../lib/ui";
-import { STAGE_COLOR, stepPerson, taskPeople, useDateLabel } from "../components/planner";
+import { STAGE_COLOR, taskPeople, useDateLabel } from "../components/planner";
 import ShowForm from "../components/ShowForm";
 import TaskDrawer from "../components/TaskDrawer";
 
@@ -150,12 +151,13 @@ function ProgramRow({ show }: { show: Show }) {
   const { tasks, everyone } = useData();
   const { t } = useI18n();
   const cur = tasks.filter((x) => x.show_id === show.id && !isDone(x)).sort((a, b) => (focusDate(a) ?? "9999").localeCompare(focusDate(b) ?? "9999"))[0];
-  const step = cur ? nextStep(cur) : undefined;
-  const who = step ? stepPerson(step, everyone)?.name ?? "" : cur ? taskPeople(cur, everyone).map((p) => p.name).join(", ") : "";
+  const now = cur ? nowLine(cur, everyone) : null;
+  const who = now?.people.length ? now.people.map((p) => p.name).join(", ") : cur ? taskPeople(cur, everyone).map((p) => p.name).join(", ") : "";
+  const what = now?.kind === "step" ? now.text : now?.kind === "shoot" ? t("stage_production") : now?.kind === "post" ? t("stage_post") : null;
   return (
     <li>
       <Link to={`/shows/${show.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-black/20 px-4 py-3 ring-1 ring-white/10 hover:bg-black/30" data-testid="program-row">
-        <Row title={show.name} stage={cur?.kind === "production" ? cur.stage : null} step={cur ? (step ? `${step.text} · ${cur.title}` : cur.title) : t("nothingInProgress")} who={who} due={cur ? focusDate(cur) : null} />
+        <Row title={show.name} stage={cur?.kind === "production" ? cur.stage : null} step={cur ? (what ? `${what} · ${cur.title}` : cur.title) : t("nothingInProgress")} who={who} due={cur ? now?.date ?? focusDate(cur) : null} />
       </Link>
     </li>
   );
@@ -163,12 +165,14 @@ function ProgramRow({ show }: { show: Show }) {
 
 function VideoRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
   const { everyone } = useData();
-  const step = nextStep(task);
-  const who = step ? stepPerson(step, everyone)?.name ?? "" : taskPeople(task, everyone).map((p) => p.name).join(", ");
+  const { t } = useI18n();
+  const now = nowLine(task, everyone);
+  const who = now.people.length ? now.people.map((p) => p.name).join(", ") : taskPeople(task, everyone).map((p) => p.name).join(", ");
+  const what = now.kind === "step" ? now.text ?? "" : now.kind === "shoot" ? t("stage_production") : now.kind === "post" ? t("stage_post") : "";
   return (
     <li>
       <button onClick={onOpen} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-black/20 px-4 py-3 text-start ring-1 ring-white/10 hover:bg-black/30" data-testid="video-row">
-        <Row title={task.title} stage={task.kind === "production" ? task.stage : null} step={step?.text ?? ""} who={who} due={focusDate(task)} />
+        <Row title={task.title} stage={task.kind === "production" ? task.stage : null} step={what} who={who} due={now.date ?? focusDate(task)} />
       </button>
     </li>
   );

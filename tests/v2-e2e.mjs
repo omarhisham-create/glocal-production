@@ -58,8 +58,8 @@ const title = `Derby recap ${Date.now() % 100000}`;
   // Open the video: its own page, stages first
   await p.getByTestId("video-row").filter({ hasText: title }).click();
   await p.getByTestId("video-page").waitFor();
-  ok((await p.getByTestId("stage-tile-pre").count()) === 1 && (await p.getByTestId("stage-tile-post").count()) === 1, "Video page opens with the four stages");
-  ok((await p.getByTestId("step-row").count()) > 0, "The template's steps are listed for the current stage");
+  ok((await p.getByTestId("stage-tile-pre").count()) === 1 && (await p.getByTestId("stage-tile-production").count()) === 1 && (await p.getByTestId("stage-tile-post").count()) === 1 && (await p.getByTestId("stage-tile-published").count()) === 0, "Video page: Pre-production, Shooting, Post (no Published)");
+  ok((await p.getByTestId("stage-tile-production").innerText()).includes("Shooting"), "Production is called Shooting");
   // Add a step with a new person (no account) and a due date in one go
   await p.getByTestId("checklist-new").fill("Location photos");
   await p.getByTestId("add-step-who").selectOption("__new");
@@ -94,17 +94,44 @@ const title = `Derby recap ${Date.now() % 100000}`;
   ok(true, "Ticked step now waits for Galal's OK");
   ok((await p.getByTestId("burst").count()) === 1, "A little celebration when a step is ticked");
   await p.reload();
+  // The only Pre-production step is ticked, so the video moved on to Shooting by itself
+  await p.getByTestId("stage-card-production").waitFor();
+  ok(true, "All Pre-production steps ticked: it moves on to Shooting");
+  await p.getByTestId("stage-tile-pre").click();
   await p.getByTestId("step-row").filter({ hasText: "Location photos" }).getByTestId("step-open").click();
   ok((await p.getByTestId("step-note").inputValue()).includes("parking lot"), "Step details are saved");
   await p.screenshot({ path: "/tmp/gp/e2e-video.png", fullPage: true });
-  // Program page lists its videos with stage and next step
-  const show = await p.getByTestId("video-page").locator("a").first().getAttribute("href");
-  if (show && show.startsWith("/shows/")) {
-    await p.goto(BASE + show);
-    await p.getByTestId("program-page").waitFor();
-    ok((await p.getByTestId("show-task").filter({ hasText: title }).count()) === 1, "Program page lists the video");
-    await p.screenshot({ path: "/tmp/gp/e2e-program.png", fullPage: true });
-  }
+  // Shooting: no steps, just people and a date
+  await p.getByTestId("stage-tile-production").click();
+  const shoot = p.getByTestId("stage-card-production");
+  await shoot.waitFor();
+  ok((await p.getByTestId("checklist-new").count()) === 0 && (await p.getByTestId("image-add").count()) === 0, "Shooting has no steps and no files");
+  await shoot.getByTestId("stage-person-add").selectOption({ label: "Shahenda" });
+  await shoot.getByTestId("stage-people").getByText("Shahenda").waitFor();
+  await shoot.getByTestId("stage-due-production").fill("2026-12-31");
+  await p.waitForTimeout(800);
+  ok(true, "Shooting gets a person and a shoot day");
+  await p.getByTestId("stage-tile-post").click();
+  await p.getByTestId("stage-card-post").getByTestId("stage-person-add").selectOption("__new");
+  await p.getByTestId("step-person-new").fill("Mona (editor)");
+  await p.getByTestId("step-person-new").press("Enter");
+  await p.getByTestId("stage-card-post").getByTestId("stage-people").getByText("Mona (editor)").waitFor();
+  ok(true, "Post-production gets someone new without an account");
+  await p.screenshot({ path: "/tmp/gp/e2e-post.png", fullPage: true });
+  // My day: Sunday to Thursday, the shoot shows on Thursday 31 Dec
+  await p.getByRole("link", { name: "My day" }).first().click();
+  const thu = p.locator('[data-testid="week-day"][data-date="2026-12-31"]');
+  await thu.getByTestId("week-item").first().waitFor();
+  ok((await p.getByTestId("week-day").count()) === 5, "My day has a Sunday-to-Thursday week");
+  ok((await thu.getByTestId("week-item").filter({ hasText: title }).count()) >= 1, "The shoot shows on its day in the week");
+  await p.getByTestId("week-mine").click();
+  ok((await thu.getByTestId("week-item").filter({ hasText: title }).count()) >= 1, "Mine: Shahenda's shoot is still there");
+  await p.screenshot({ path: "/tmp/gp/e2e-week.png", fullPage: true });
+  // Workload is its own tab
+  await p.getByRole("link", { name: "Workload" }).first().click();
+  await p.getByTestId("workload").waitFor();
+  ok((await p.getByTestId("who-row").filter({ hasText: "Mona (editor)" }).count()) === 1, "Workload tab shows who has what");
+  ok((await p.getByRole("link", { name: "Templates" }).count()) === 0, "No Templates page");
   await p.context().close();
 }
 
