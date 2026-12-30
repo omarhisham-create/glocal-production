@@ -219,6 +219,16 @@ export async function imageUrls(paths: string[]): Promise<Record<string, string>
   return out;
 }
 
+// ---------- People on Shooting / Post-production ----------
+
+export async function addStagePerson(task_id: string, stage: "production" | "post", person: { id: string; crew: boolean }) {
+  check(await supabase.from("stage_people").insert({ task_id, stage, profile_id: person.crew ? null : person.id, crew_id: person.crew ? person.id : null }));
+}
+
+export async function removeStagePerson(id: string) {
+  check(await supabase.from("stage_people").delete().eq("id", id));
+}
+
 // ---------- Files: PDF, scripts, documents (photos go through uploadTaskImage) ----------
 
 export const FILE_BUCKET = "task-files";

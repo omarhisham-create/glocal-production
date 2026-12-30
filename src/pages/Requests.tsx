@@ -16,7 +16,7 @@ export default function Requests() {
   const { t } = useI18n();
   const { profile } = useAuth();
   const canEdit = useCanEdit();
-  const { requests, people, shows, tasks, templates, loading, reload } = useData();
+  const { requests, people, shows, tasks, loading, reload } = useData();
   const dateLabel = useDateLabel();
   const [error, setError] = useState<string | null>(null);
   const [party, setParty] = useState(0);
@@ -73,10 +73,7 @@ export default function Requests() {
           <div className="flex gap-2">
             {r.status === "waiting" && <button className="btn-ghost" onClick={() => run(async () => { await act.notNowRequest(r.id); setLast({ id: r.id, title: r.title, kind: "later" }); })} data-testid="request-not-now">{t("notNow")}</button>}
             <button className="btn-primary" onClick={() => run(async () => {
-              const taskId = await act.acceptRequest(r.id);
-              // Start it with the steps for its format (Long or Short), counted back from the publish day.
-              const tpl = templates.find((x) => x.format === r.format);
-              if (tpl) await act.applyTemplate(taskId, tpl, r.publish_date);
+              await act.acceptRequest(r.id);
               setLast({ id: r.id, title: r.title, kind: "yes" });
             }, true)} data-testid="request-yes">{t("yesAddToPlan")}</button>
           </div>

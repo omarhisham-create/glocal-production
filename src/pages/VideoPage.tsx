@@ -4,13 +4,14 @@ import { useData } from "../lib/data";
 import { useCanEdit } from "../lib/auth";
 import { useI18n, type Key } from "../lib/i18n";
 import * as act from "../lib/actions";
-import { BRANDS, PRIORITIES, STAGES, type Brand, type ChecklistItem, type Person, type Stage, type Task } from "../lib/types";
+import { BRANDS, PRIORITIES, STAGES, WORK_STAGES, type Brand, type ChecklistItem, type Person, type Stage, type Task } from "../lib/types";
 import { Spinner } from "../lib/ui";
 import { linkKind, linkLabel, stageAfterStep } from "../lib/planner";
 import { Avatar, STAGE_COLOR, fill, stepPerson, useDateLabel, useDueText } from "../components/planner";
 import { StepApproval } from "../components/TaskDrawer";
 import TaskImages from "../components/TaskImages";
 import { Burst } from "../components/Burst";
+import { stagePeople } from "../lib/work";
 
 const HEAD_BG: Record<Brand, string> = {
   glocal: "from-[#8c3a91]/85 to-[#4e1f50]/85",
@@ -122,7 +123,7 @@ export default function VideoPage() {
     const position = T.checklist_items.length ? Math.max(...T.checklist_items.map((i) => i.position)) + 1 : 0;
     await run(async () => {
       const p = who || whoNew ? await personFor(who, whoNew || undefined) : undefined;
-      await act.addChecklistItem(T.id, text, position, shown, {
+      await act.addChecklistItem(T.id, text, position, staged ? "pre" : null, {
         ...(p ? { assignee_profile_id: p.crew ? null : p.id, assignee_crew_id: p.crew ? p.id : null } : {}),
         ...(date ? { due_date: date } : {}),
       });
@@ -189,19 +190,22 @@ export default function VideoPage() {
           </span>
           {T.production_due && <span className="rounded-full bg-white/10 px-3 py-1">{t("shootDay")} {dateLabel(T.production_due)}</span>}
           <span className="rounded-full bg-white/10 px-3 py-1">{t(`priority_${T.priority}` as Key)}</span>
+          {T.kind === "production" && T.stage === "published" && <span className="rounded-full bg-plus-teal px-3 py-1 font-bold text-gray-950" data-testid="video-done">✓ {t("videoDone")}</span>}
         </div>
         {editing && <EditDetails task={T} onSave={save} onDelete={onDelete} />}
       </header>
 
       {/* Stages */}
       {staged && (
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label={t("stage")}>
-          {STAGES.map((s) => {
+        <div className="mt-4 grid grid-cols-3 gap-2" role="tablist" aria-label={t("stage")}>
+          {WORK_STAGES.map((s) => {
             const list = stepsOf(s);
             const done = list.filter((i) => i.done).length;
             const cur = T.stage === s;
             const past = STAGES.indexOf(T.stage) > STAGES.indexOf(s);
             const on = shown === s;
+            const who = s === "pre" ? [] : stagePeople(T, s, everyone);
+            const d = s === "production" ? T.production_due : s === "post" ? T.post_due : null;
             return (
               <button
                 key={s}
@@ -221,11 +225,15 @@ export default function VideoPage() {
                 </span>
                 <span className="mt-1 block text-xs text-gray-600 dark:text-gray-300">
                   {cur ? <b style={{ color: STAGE_COLOR[s] }}>{t("stageNow")}</b> : past ? `✓ ${t("stageDone")}` : t("stageLater")}
-                  {s !== "published" && ` · ${fill(t("stepsDoneOf"), { done, n: list.length })}`}
+                  {s === "pre" ? ` · ${fill(t("stepsDoneOf"), { done, n: list.length })}` : d ? ` · ${dateLabel(d)}` : ""}
                 </span>
-                {s !== "published" && (
+                {s === "pre" ? (
                   <span className="mt-2 block h-1 overflow-hidden rounded-full bg-gray-900/10 dark:bg-white/10">
                     <span className="block h-full rounded-full" style={{ width: `${list.length ? (100 * done) / list.length : 0}%`, background: STAGE_COLOR[s] }} />
+                  </span>
+                ) : (
+                  <span className="mt-1.5 flex min-h-[22px] items-center gap-1">
+                    {who.length ? who.slice(0, 5).map((p) => <Avatar key={p.id} person={p} size={22} />) : <span className="text-xs text-gray-400">{t("nobodyYet")}</span>}
                   </span>
                 )}
               </button>
@@ -235,7 +243,9 @@ export default function VideoPage() {
       )}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-        {/* Steps of the chosen stage */}
+        {staged && (shown === "production" || shown === "post") ? (
+          <StageCard task={T} stage={shown} ro={ro} onSave={save} onError={setError} onParty={() => setParty((n) => n + 1)} />
+        ) : (
         <section className="card p-3 sm:p-4" data-testid="steps-card">
           <div className="mb-2 flex flex-wrap items-baseline gap-2 px-1">
             <h2 className="text-lg font-bold">{shown ? fill(t("stageSteps"), { stage: t(`stage_${shown}` as Key) }) : t("steps")}</h2>
@@ -291,9 +301,11 @@ export default function VideoPage() {
           </div>
         </section>
 
+        )}
+
         {/* The chosen step, or the video's details */}
         <div ref={panelRef} className="space-y-4">
-          {step ? (
+          {staged && shown !== "pre" ? null : step ? (
             <StepPanel
               key={step.id}
               task={T}
@@ -318,7 +330,7 @@ export default function VideoPage() {
   );
 }
 
-function PersonSelect({ value, onPick, id, testid }: { value: string; onPick: (v: string, newName?: string) => void; id?: string; testid?: string }) {
+function PersonSelect({ value, onPick, id, testid, placeholder }: { value: string; onPick: (v: string, newName?: string) => void; id?: string; testid?: string; placeholder?: string }) {
   const { t } = useI18n();
   const { everyone } = useData();
   const [adding, setAdding] = useState(false);
@@ -356,7 +368,7 @@ function PersonSelect({ value, onPick, id, testid }: { value: string; onPick: (v
   const crew = everyone.filter((p) => p.crew);
   return (
     <select id={id} className="input" value={value} onChange={(e) => (e.target.value === "__new" ? setAdding(true) : onPick(e.target.value))} data-testid={testid ?? "step-person-select"}>
-      <option value="">{t("stepNobody")}</option>
+      <option value="">{placeholder ?? t("stepNobody")}</option>
       <optgroup label={t("withAccount")}>
         {team.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </optgroup>
@@ -657,3 +669,99 @@ function EditDetails({ task, onSave, onDelete }: { task: Task; onSave: (p: act.T
   );
 }
 
+
+/** Shooting or Post-production: no steps, just who is on it and when. */
+function StageCard({ task, stage, ro, onSave, onError, onParty }: { task: Task; stage: "production" | "post"; ro: boolean; onSave: (p: act.TaskPatch) => Promise<void>; onError: (e: string) => void; onParty: () => void }) {
+  const { t } = useI18n();
+  const { everyone, reload } = useData();
+  const dateLabel = useDateLabel();
+  const dueText = useDueText();
+  const people = stagePeople(task, stage, everyone);
+  const rows = (task.stage_people ?? []).filter((x) => x.stage === stage);
+  const field = stage === "production" ? "production_due" : "post_due";
+  const date = task[field];
+  const d = date ? dueText(date) : null;
+  const cur = task.stage === stage;
+  const past = STAGES.indexOf(task.stage) > STAGES.indexOf(stage);
+  async function go(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+    } catch (e) {
+      onError((e as Error).message);
+    }
+    await reload();
+  }
+  async function add(value: string, newName?: string) {
+    await go(async () => {
+      let p = everyone.find((x) => x.id === value);
+      if (newName) {
+        const c = await act.addCrew(newName);
+        p = { id: c.id, name: c.name, crew: true };
+      }
+      if (p && !people.some((x) => x.id === p!.id)) await act.addStagePerson(task.id, stage, p);
+    });
+  }
+  return (
+    <section className="card p-4 sm:p-5" data-testid={`stage-card-${stage}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="h-3 w-3 rounded-full" style={{ background: STAGE_COLOR[stage] }} />
+        <h2 className="text-lg font-bold">{t(`stage_${stage}` as Key)}</h2>
+        {past && <span className="text-sm text-gray-500">✓ {t("stageDone")}</span>}
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <div className="label">{t(stage === "production" ? "whoShoots" : "whoPost")}</div>
+          <ul className="flex flex-wrap gap-1.5" data-testid="stage-people">
+            {people.map((p) => {
+              const row = rows.find((r) => (r.profile_id ?? r.crew_id) === p.id);
+              return (
+                <li key={p.id} className="flex items-center gap-1.5 rounded-full bg-glocal-cyan/15 py-1 pe-2 ps-1 text-sm ring-1 ring-glocal-cyan/40">
+                  <Avatar person={p} size={24} />
+                  <span className="bidi" dir="auto">{p.name}</span>
+                  {!ro && row && (
+                    <button className="ms-0.5 text-gray-400 hover:text-red-600" onClick={() => go(() => act.removeStagePerson(row.id))} aria-label={`${t("delete")}: ${p.name}`} data-testid="stage-person-remove">✕</button>
+                  )}
+                </li>
+              );
+            })}
+            {people.length === 0 && <li className="text-sm text-gray-400">{t("nobodyYet")}</li>}
+          </ul>
+          {!ro && (
+            <div className="mt-2">
+              <PersonSelect key={people.length} value="" onPick={add} testid="stage-person-add" placeholder={`+ ${t("addSomeone")}`} />
+            </div>
+          )}
+        </div>
+        <div>
+          <label className="label" htmlFor={`stage-due-${stage}`}>{t(stage === "production" ? "shootDay" : "postDue")}</label>
+          {ro ? (
+            <div className="text-sm">{date ? dateLabel(date) : <span className="text-gray-400">{t("noDate")}</span>}</div>
+          ) : (
+            <input id={`stage-due-${stage}`} type="date" className="input" value={date ?? ""} onChange={(e) => onSave({ [field]: e.target.value || null })} data-testid={`stage-due-${stage}`} />
+          )}
+          {d && !past && <div className={`mt-1 text-xs ${d.tone === "late" ? "text-red-600 dark:text-red-400" : "text-gray-500"}`}>{d.text}</div>}
+        </div>
+      </div>
+
+      {!ro && (cur || past) && (
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-gray-900/5 pt-4 dark:border-white/10">
+          {cur ? (
+            <button
+              className="btn-primary"
+              onClick={() => {
+                onParty();
+                onSave({ stage: stage === "production" ? "post" : "published" });
+              }}
+              data-testid={`stage-finish-${stage}`}
+            >
+              ✓ {t(stage === "production" ? "finishShooting" : "finishPost")}
+            </button>
+          ) : (
+            <button className="btn-ghost" onClick={() => onSave({ stage })} data-testid={`stage-reopen-${stage}`}>{t("reopenStage")}</button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

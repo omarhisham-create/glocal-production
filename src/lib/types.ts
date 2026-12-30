@@ -171,6 +171,16 @@ export interface Task {
   task_crew: { crew_id: string }[];
   task_images: TaskImage[];
   task_files: TaskFile[];
+  stage_people: StagePerson[];
+}
+
+/** Who is on Shooting or Post-production for a video (those stages have no steps). */
+export interface StagePerson {
+  id: string;
+  task_id: string;
+  stage: "production" | "post";
+  profile_id: string | null;
+  crew_id: string | null;
 }
 
 export const BRANDS: Brand[] = ["glocal", "glocal_sports", "glocal_plus", "general"];

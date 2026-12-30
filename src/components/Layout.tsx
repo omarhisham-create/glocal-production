@@ -87,10 +87,10 @@ export default function Layout({ children }: { children: ReactNode }) {
     head
       ? { to: "/request", label: t("requestVideo"), end: false, icon: "M12 5v14M5 12h14" }
       : { to: "/requests", label: t("requests"), end: false, icon: "M4 6h16M4 12h10M4 18h7M17 15l2 2 4-4" },
+    ...(head ? [] : [{ to: "/workload", label: t("workload"), end: false, icon: "M4 20V10M10 20V4M16 20v-7M22 20H2" }]),
     ...(profile?.role === "admin"
       ? [
           { to: "/team", label: t("team"), end: false, icon: "M9 11a3 3 0 100-6 3 3 0 000 6zm8 0a2.5 2.5 0 100-5M3 20a6 6 0 0112 0m2 0a5 5 0 00-3-4.6" },
-          { to: "/templates", label: t("templates"), end: false, icon: "M5 4h14v16H5zM9 8h6M9 12h6M9 16h4" },
         ]
       : []),
   ];

@@ -13,9 +13,9 @@ import Network from "./pages/Network";
 import Requests from "./pages/Requests";
 import RequestForm from "./pages/RequestForm";
 import VideoPage from "./pages/VideoPage";
+import Workload from "./pages/Workload";
 import ShowDetail from "./pages/ShowDetail";
 import Team from "./pages/Team";
-import Templates from "./pages/Templates";
 import { Spinner } from "./lib/ui";
 
 function I18nProvider({ children }: { children: React.ReactNode }) {
@@ -61,7 +61,7 @@ function Routed() {
           <Route path="/shows/:id" element={<ShowDetail />} />
           <Route path="/videos/:id" element={<VideoPage />} />
           <Route path="/team" element={profile.role === "admin" ? <Team /> : <Navigate to="/" replace />} />
-          <Route path="/templates" element={profile.role === "admin" ? <Templates /> : <Navigate to="/" replace />} />
+          <Route path="/workload" element={profile.access === "head" ? <Navigate to="/" replace /> : <Workload />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Layout>

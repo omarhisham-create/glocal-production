@@ -132,7 +132,8 @@ export function stageAfterStep(t: Task, item: ChecklistItem, done: boolean): Sta
   const cur = STAGES.indexOf(t.stage);
   const at = STAGES.indexOf(s);
   if (!done) return at < cur ? s : null;
-  if (s !== t.stage || t.stage === "post" || t.stage === "published") return null;
+  // Only Pre-production has steps; Shooting and Post are marked done by hand.
+  if (s !== t.stage || t.stage !== "pre") return null;
   const list = t.checklist_items.filter((i) => (i.stage ?? "pre") === s);
   const allDone = list.length > 0 && list.every((i) => (i.id === item.id ? done : i.done));
   return allDone ? nextStage(s) : null;
