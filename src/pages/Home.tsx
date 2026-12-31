@@ -12,6 +12,7 @@ import { STAGE_COLOR, fill, useDateLabel } from "../components/planner";
 import TaskDrawer from "../components/TaskDrawer";
 import WeekPlanner, { workLabel } from "../components/WeekPlanner";
 import { nowLine, taskName, workItems, type WorkItem } from "../lib/work";
+import { SuggestionList, useCanSuggest } from "../components/Suggest";
 
 const CARD_BG: Record<string, string> = {
   glocal: "from-[#8c3a91] to-[#4e1f50]",
@@ -24,7 +25,8 @@ export default function Home() {
   const { t } = useI18n();
   const { profile } = useAuth();
   const canEdit = useCanEdit();
-  const { tasks, people, requests, everyone, loading } = useData();
+  const { tasks, people, requests, everyone, suggestions, loading } = useData();
+  const canSuggest = useCanSuggest();
   const [openId, setDrawer] = useState<string | null | undefined>(undefined);
   const goTo = useNavigate();
   // A video opens on its own page; the drawer is only for making a new one.
@@ -70,7 +72,7 @@ export default function Home() {
       })();
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 space-y-5">
         <header>
           <div className="text-xs font-bold uppercase tracking-wider text-glocal dark:text-glocal-cyan">
@@ -134,7 +136,9 @@ export default function Home() {
         )}
       </div>
 
-      <aside className="space-y-4">
+      <aside className="min-w-0 space-y-4">
+        {canEdit && <SuggestionList list={suggestions.filter((s) => s.status === "waiting")} title={t("suggestionsWaiting")} />}
+        {canSuggest && <SuggestionList list={suggestions.filter((s) => s.by === me.id).slice(0, 8)} title={t("yourSuggestions")} empty={t("noSuggestionsYet")} />}
         {canEdit && (
           <section className="card p-4" data-testid="home-waiting-yes">
             <div className="mb-2 flex items-baseline">

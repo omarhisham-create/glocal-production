@@ -350,3 +350,35 @@ export async function updateProfile(id: string, patch: Partial<{ full_name: stri
 export async function updateCrew(id: string, patch: Partial<{ name: string; title: string | null; hiring: boolean }>) {
   check(await supabase.from("crew").update(patch).eq("id", id));
 }
+
+// ---------- Suggestions (Galal, Hossieny) ----------
+
+export type SuggestionInput = {
+  kind: "note" | "add_step" | "step_people" | "step_date";
+  task_id?: string | null;
+  show_id?: string | null;
+  item_id?: string | null;
+  body?: string | null;
+  people?: { id: string; crew: boolean }[];
+  due_date?: string | null;
+};
+
+export async function suggest(v: SuggestionInput) {
+  const people = v.people ?? [];
+  check(
+    await supabase.from("suggestions").insert({
+      kind: v.kind,
+      task_id: v.task_id ?? null,
+      show_id: v.show_id ?? null,
+      item_id: v.item_id ?? null,
+      body: v.body?.trim() || null,
+      profile_ids: people.filter((p) => !p.crew).map((p) => p.id),
+      crew_ids: people.filter((p) => p.crew).map((p) => p.id),
+      due_date: v.due_date || null,
+    }),
+  );
+}
+
+export async function decideSuggestion(id: string, accept: boolean, reply?: string) {
+  check(await supabase.rpc("decide_suggestion", { sid: id, accept, reply: reply ?? null }));
+}

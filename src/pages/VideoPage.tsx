@@ -12,6 +12,7 @@ import { StepApproval } from "../components/TaskDrawer";
 import TaskImages from "../components/TaskImages";
 import { Burst } from "../components/Burst";
 import { stagePeople } from "../lib/work";
+import { SuggestNote, SuggestStep, SuggestStepChange, SuggestionList, useCanSuggest } from "../components/Suggest";
 
 const HEAD_BG: Record<Brand, string> = {
   glocal: "from-[#8c3a91]/85 to-[#4e1f50]/85",
@@ -25,7 +26,8 @@ export default function VideoPage() {
   const { id } = useParams();
   const nav = useNavigate();
   const { t } = useI18n();
-  const { tasks, shows, everyone, loading, reload, patchTask } = useData();
+  const { tasks, shows, everyone, suggestions, loading, reload, patchTask } = useData();
+  const canSuggest = useCanSuggest();
   const canEdit = useCanEdit();
   const ro = !canEdit;
   const dateLabel = useDateLabel();
@@ -304,6 +306,7 @@ export default function VideoPage() {
             })}
           </ul>
           {!ro && shown !== "published" && <AddStep onAdd={addStep} />}
+          {canSuggest && (!staged || shown === "pre") && <SuggestStep task={T} />}
 
           {/* Photos and files for the whole stage */}
           <div className="mt-4 border-t border-gray-900/5 pt-3 dark:border-white/10">
@@ -319,6 +322,7 @@ export default function VideoPage() {
         {/* The chosen step, or the video's details */}
         <div ref={panelRef} className="space-y-4">
           {staged && shown !== "pre" ? null : step ? (
+            <>
             <StepPanel
               key={step.id}
               task={T}
@@ -334,9 +338,13 @@ export default function VideoPage() {
               onDelete={() => removeStep(step)}
               onDecided={reload}
             />
+            {canSuggest && <SuggestStepChange key={`s-${step.id}`} item={step} />}
+            </>
           ) : (
             <div className="card p-4 text-sm text-gray-500 dark:text-gray-400" data-testid="step-panel-empty">{t("pickAStep")}</div>
           )}
+          <SuggestionList list={suggestions.filter((s) => s.task_id === T.id)} title={t("suggestionsHere")} showWhere={false} />
+          {canSuggest && <SuggestNote taskId={T.id} />}
           <AboutVideo task={T} ro={ro} onSave={save} onError={setError} />
         </div>
       </div>

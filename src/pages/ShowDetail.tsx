@@ -14,6 +14,7 @@ import { isDone } from "../lib/planner";
 import { nowLine } from "../lib/work";
 import { Avatar, STAGE_COLOR, fill, useDateLabel, useDueText } from "../components/planner";
 import ShowForm from "../components/ShowForm";
+import { SuggestNote, SuggestionList, useCanSuggest } from "../components/Suggest";
 import TaskDrawer from "../components/TaskDrawer";
 
 const HEAD_BG: Record<Brand, string> = {
@@ -28,7 +29,8 @@ export default function ShowDetail() {
   const { id } = useParams();
   const { t } = useI18n();
   const nav = useNavigate();
-  const { shows, tasks, loading, reload } = useData();
+  const { shows, tasks, suggestions, loading, reload } = useData();
+  const canSuggest = useCanSuggest();
   const canEdit = useCanEdit();
   const [editing, setEditing] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -101,6 +103,10 @@ export default function ShowDetail() {
       </header>
 
       {show.ongoing && <SetupCard show={show} setup={setup} canEdit={canEdit} onError={setError} />}
+      <div className="mt-4 space-y-3">
+        <SuggestionList list={suggestions.filter((s) => s.show_id === show.id && !s.task_id)} title={t("suggestionsProgram")} showWhere={false} />
+        {canSuggest && <SuggestNote showId={show.id} />}
+      </div>
 
       <div className="mt-5 mb-2 flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-bold">{t(show.ongoing ? "episodes" : "videosInProgram")}</h2>

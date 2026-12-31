@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { supabase } from "./supabase";
-import type { Crew, Idea, Person, Profile, Show, Task, TaskTemplate, VideoRequest } from "./types";
+import type { Crew, Idea, Person, Profile, Show, Suggestion, Task, TaskTemplate, VideoRequest } from "./types";
 
 interface DataState {
   shows: Show[];
@@ -11,6 +11,8 @@ interface DataState {
   requests: VideoRequest[];
   /** Omar's ideas shelf (empty for everyone else). */
   ideas: Idea[];
+  /** Suggestions: all of them for Omar and Shahenda, your own for Galal and Hossieny. */
+  suggestions: Suggestion[];
   /** Team members first, then crew, for "Who's on it". */
   everyone: Person[];
   loading: boolean;
@@ -28,6 +30,7 @@ const DataContext = createContext<DataState>({
   templates: [],
   requests: [],
   ideas: [],
+  suggestions: [],
   everyone: [],
   loading: true,
   error: null,
@@ -43,13 +46,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [templates, setTemplates] = useState<TaskTemplate[]>([]);
   const [requests, setRequests] = useState<VideoRequest[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
 
   const reload = useCallback(async () => {
     const mySeq = ++seq.current;
-    const [s, t, p, c, tp, rq, id] = await Promise.all([
+    const [s, t, p, c, tp, rq, id, sg] = await Promise.all([
       supabase.from("shows").select("*").order("created_at"),
       supabase
         .from("tasks")
@@ -62,6 +66,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       supabase.from("task_templates").select("*, template_steps(*)").order("position").order("created_at"),
       supabase.from("video_requests").select("*").order("created_at"),
       supabase.from("ideas").select("id, text, created_at").order("created_at", { ascending: false }),
+      supabase.from("suggestions").select("*").order("created_at", { ascending: false }),
     ]);
     if (mySeq !== seq.current) return; // a newer reload already finished
     if (s.error || t.error || p.error || c.error || tp.error || rq.error || id.error) {
@@ -73,6 +78,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setCrew(c.data as Crew[]);
       setRequests(rq.data as VideoRequest[]);
       setIdeas(id.data as Idea[]);
+      // Suggestions are new: if the table isn't there yet, the rest of the app still works.
+      setSuggestions(sg.error ? [] : (sg.data as Suggestion[]));
       setTemplates((tp.data as TaskTemplate[]).map((x) => ({ ...x, template_steps: [...x.template_steps].sort((a, b) => a.position - b.position) })));
       setTasks(
         (t.data as Task[]).map((task) => ({
@@ -113,6 +120,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "task_templates" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "template_steps" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "video_requests" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "suggestions" }, schedule)
       .subscribe();
     const onFocus = () => reload();
     window.addEventListener("focus", onFocus);
@@ -138,7 +146,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DataContext.Provider value={{ shows, tasks, people, crew, templates, requests, ideas, everyone, loading, error, reload, patchTask }}>
+    <DataContext.Provider value={{ shows, tasks, people, crew, templates, requests, ideas, suggestions, everyone, loading, error, reload, patchTask }}>
       {children}
     </DataContext.Provider>
   );
