@@ -136,5 +136,39 @@ const FILE = `s-${Date.now()}.txt`;
   ok(!!demote.error, "The last admin can't demote himself");
 }
 
+// Level 3: suggestions
+{
+  const step = (await omar.from("checklist_items").select("id, task_id, tasks!inner(brand)").eq("tasks.brand", "glocal").limit(1)).data[0];
+  const task = { id: step.task_id };
+  const g = await galal.from("suggestions").insert({ kind: "note", task_id: task.id, body: "perm test note" }).select().single();
+  ok(!g.error, "Galal can suggest");
+  const h = await hossieny.from("suggestions").insert({ kind: "step_date", item_id: step?.id, due_date: "2027-02-02" }).select().single();
+  ok(!h.error && h.data.task_id === task.id, "Hossieny can suggest a date on a step (video filled in)");
+  const m = await maram.from("suggestions").insert({ kind: "note", task_id: task.id, body: "x" });
+  ok(!!m.error, "Maram can't suggest");
+  const s = await shahenda.from("suggestions").insert({ kind: "note", task_id: task.id, body: "x" });
+  ok(!!s.error, "Shahenda edits directly, no suggestions");
+  const fake = await galal.from("suggestions").insert({ kind: "note", task_id: task.id, body: "x", by: maramId });
+  ok(!!fake.error, "Galal can't suggest in someone else's name");
+  const hs = await hossieny.from("suggestions").select("id, by");
+  ok(hs.data.every((x) => x.by === h.data.by), "Hossieny only sees his own suggestions");
+  const ms = await maram.from("suggestions").select("id");
+  ok(ms.data.length === 0, "Maram sees no suggestions");
+  const os = await omar.from("suggestions").select("id");
+  ok(os.data.some((x) => x.id === g.data.id) && os.data.some((x) => x.id === h.data.id), "Omar sees everyone's suggestions");
+  const gd = await galal.rpc("decide_suggestion", { sid: g.data.id, accept: true });
+  ok(!!gd.error, "Galal can't accept his own suggestion");
+  const gu = await galal.from("suggestions").update({ status: "accepted" }).eq("id", g.data.id).select();
+  ok(gu.error || gu.data.length === 0, "Galal can't mark it accepted himself");
+  const sd = await shahenda.rpc("decide_suggestion", { sid: h.data.id, accept: true });
+  const after = (await omar.from("checklist_items").select("due_date").eq("id", step.id).single()).data;
+  ok(!sd.error && after.due_date === "2027-02-02", "Shahenda accepts: the step's date changes");
+  const again = await omar.rpc("decide_suggestion", { sid: h.data.id, accept: false });
+  ok(!!again.error, "A decided suggestion can't be decided again");
+  const od = await omar.rpc("decide_suggestion", { sid: g.data.id, accept: false, reply: "not now" });
+  const gs = (await galal.from("suggestions").select("status, reply").eq("id", g.data.id).single()).data;
+  ok(!od.error && gs.status === "declined" && gs.reply === "not now", "Omar says no thanks and Galal sees why");
+}
+
 console.log(failures ? `\n${failures} FAILED` : "\nAll passed");
 process.exit(failures ? 1 : 0);

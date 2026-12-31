@@ -202,3 +202,23 @@ export const PRIORITIES: Priority[] = ["now", "soon", "later"];
 export const ROLES: Role[] = ["admin", "editor", "viewer"];
 export const PLATFORMS: Platform[] = ["glocal", "glocal_sports", "glocal_plus"];
 export const ACCESSES: Access[] = ["admin", "edit", "approve", "suggest", "head"];
+
+/** Galal's or Hossieny's suggestion; Omar or Shahenda accepts it (it's applied) or says no thanks. */
+export type SuggestionKind = "note" | "add_step" | "step_people" | "step_date";
+export interface Suggestion {
+  id: string;
+  kind: SuggestionKind;
+  task_id: string | null;
+  show_id: string | null;
+  item_id: string | null;
+  body: string | null;
+  profile_ids: string[];
+  crew_ids: string[];
+  due_date: string | null;
+  by: string;
+  status: "waiting" | "accepted" | "declined";
+  reply: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
